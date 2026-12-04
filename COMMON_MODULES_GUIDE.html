@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Student guide to the shared CCL validator, image generator, and complexity tools.">
+  <title>Shared CCL Modules - Student Guide</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17243b;
+      --muted: #4c5c75;
+      --paper: #f5f7fb;
+      --panel: #ffffff;
+      --line: #d7deea;
+      --blue: #175cd3;
+      --blue-dark: #143b7a;
+      --green: #157347;
+      --orange: #a64b00;
+      --code: #101828;
+      --code-ink: #e6edf7;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.65 "Segoe UI", Arial, sans-serif;
+    }
+
+    a { color: var(--blue); }
+    a:hover { color: var(--blue-dark); }
+
+    header {
+      padding: 3.2rem max(1.25rem, calc((100% - 1040px) / 2));
+      background: linear-gradient(125deg, #102d59, #175cd3);
+      color: #fff;
+    }
+
+    header p { max-width: 760px; color: #e4edff; }
+    header a { color: #fff; }
+    h1 { margin: 0 0 .5rem; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; }
+    h2 { margin-top: 3rem; padding-bottom: .45rem; border-bottom: 2px solid var(--line); }
+    h3 { margin-top: 2rem; color: var(--blue-dark); }
+    h4 { margin-bottom: .3rem; }
+
+    main {
+      width: min(1040px, calc(100% - 2rem));
+      margin: 1.5rem auto 4rem;
+    }
+
+    nav, section, .callout, .card {
+      margin: 1rem 0;
+      padding: 1.2rem 1.4rem;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+      box-shadow: 0 2px 8px rgba(16, 24, 40, .04);
+    }
+
+    nav ol { columns: 2; padding-left: 1.4rem; }
+    nav li { margin: .25rem 0; break-inside: avoid; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: .8rem;
+    }
+
+    .grid .card { margin: 0; }
+    .muted { color: var(--muted); }
+    .good { color: var(--green); font-weight: 650; }
+    .warning { color: var(--orange); font-weight: 650; }
+
+    .callout {
+      border-left: 5px solid var(--blue);
+      background: #eef4ff;
+    }
+
+    .callout.warning-box {
+      border-left-color: #b54708;
+      background: #fff6ed;
+    }
+
+    code, pre {
+      font-family: Consolas, "Courier New", monospace;
+    }
+
+    :not(pre) > code {
+      padding: .08rem .3rem;
+      border-radius: 4px;
+      background: #edf1f7;
+      color: #152b4f;
+      overflow-wrap: anywhere;
+    }
+
+    pre {
+      overflow-x: auto;
+      margin: 1rem 0;
+      padding: 1rem 1.1rem;
+      border-radius: 9px;
+      background: var(--code);
+      color: var(--code-ink);
+      font-size: .92rem;
+      line-height: 1.5;
+      tab-size: 4;
+    }
+
+    table {
+      width: 100%;
+      margin: 1rem 0;
+      border-collapse: collapse;
+      background: var(--panel);
+    }
+
+    th, td {
+      padding: .7rem;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { background: #eaf0fa; }
+    .small { font-size: .92rem; }
+    .pill {
+      display: inline-block;
+      margin: .1rem;
+      padding: .12rem .5rem;
+      border-radius: 999px;
+      background: #eaf0fa;
+      color: var(--blue-dark);
+      font-size: .84rem;
+      font-weight: 650;
+    }
+
+    details {
+      margin: .7rem 0;
+      padding: .75rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    summary { cursor: pointer; font-weight: 650; }
+    footer { padding: 1.5rem; color: var(--muted); text-align: center; }
+
+    @media (max-width: 620px) {
+      nav ol { columns: 1; }
+      section, nav, .callout { padding: 1rem; }
+      th, td { padding: .5rem; }
+    }
+
+    @media print {
+      body { background: #fff; font-size: 11pt; }
+      header { padding: 1rem; background: #fff; color: var(--ink); }
+      header p { color: var(--ink); }
+      main { width: 100%; margin: 0; }
+      nav, section, .callout, .card { box-shadow: none; break-inside: avoid; }
+      pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+      a { color: var(--ink); text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Understanding the Shared CCL Modules</h1>
+    <p>
+      A practical guide for the six project members. Learn how the image
+      generator, independent validator, and complexity tools work, how to use
+      them safely, and how to explain their design choices.
+    </p>
+    <p>
+      Project convention:
+      <code>uint8</code> binary input, <code>int32</code> labels,
+      background <code>0</code>, foreground labels <code>1..count</code>,
+      and connectivity <code>4</code> or <code>8</code>.
+    </p>
+  </header>
+
+  <main>
+    <nav aria-label="Table of contents">
+      <h2 style="margin-top: 0">Contents</h2>
+      <ol>
+        <li><a href="#overview">How the modules fit together</a></li>
+        <li><a href="#validator">The independent validator</a></li>
+        <li><a href="#generator">The image generator</a></li>
+        <li><a href="#complexity">Time, memory, and graphs</a></li>
+        <li><a href="#workflow">Recommended pair workflow</a></li>
+        <li><a href="#teacher-questions">Explaining the design</a></li>
+        <li><a href="#glossary">Short glossary</a></li>
+      </ol>
+    </nav>
+
+    <section id="overview">
+      <h2>1. How the modules fit together</h2>
+      <p>
+        The three student algorithms are intentionally unfinished. These common
+        modules let each pair generate inputs, check its own output, and measure
+        performance without depending on either of the other pairs.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <h3>Image generation</h3>
+          <p>
+            <a href="image_generator.py"><code>image_generator.py</code></a>
+            creates reproducible binary arrays and provides image loading,
+            saving, density calculation, and visualization.
+          </p>
+        </article>
+        <article class="card">
+          <h3>Correctness verification</h3>
+          <p>
+            <a href="validator.py"><code>validator.py</code></a> independently
+            discovers components with breadth-first search (BFS), then checks
+            the submitted labels and count.
+          </p>
+        </article>
+        <article class="card">
+          <h3>Empirical analysis</h3>
+          <p>
+            <a href="complexity.py"><code>complexity.py</code></a> measures
+            elapsed time or peak traced memory, saves trial records, and makes
+            comparison graphs.
+          </p>
+        </article>
+      </div>
+
+      <div class="callout">
+        <strong>The common algorithm interface</strong>
+        <pre><code>labels, count = algorithm(image, connectivity=4)</code></pre>
+        <p class="small">
+          <code>image</code> is a two-dimensional NumPy array of
+          <code>uint8</code> zeroes and ones. <code>labels</code> must have the
+          same shape and dtype <code>int32</code>. The original image must not
+          be modified.
+        </p>
+      </div>
+    </section>
+
+    <section id="validator">
+      <h2>2. The independent validator</h2>
+      <p>
+        The validator answers: <em>"Does this label matrix correctly describe
+        the connected components of this image?"</em> It is not one of the
+        student algorithms and does not rely on a library CCL implementation.
+        It performs its own BFS over the foreground pixels.
+      </p>
+
+      <h3>Public function</h3>
+      <pre><code>validate(image, labels, connectivity=4, count=None) -&gt; bool</code></pre>
+      <ul>
+        <li><code>image</code>: 2D <code>uint8</code>, containing only 0 and 1.</li>
+        <li><code>labels</code>: 2D <code>int32</code>, with the same dimensions.</li>
+        <li><code>connectivity</code>: exactly 4 or 8.</li>
+        <li><code>count</code>: optional integer component count returned by the algorithm.</li>
+        <li>Returns <code>True</code> for a valid result, otherwise <code>False</code>.</li>
+      </ul>
+      <p>
+        An unsupported connectivity raises <code>ValueError</code>. Invalid
+        array shapes, data types, pixel values, or label conventions return
+        <code>False</code>.
+      </p>
+
+      <h3>Checks performed, in order</h3>
+      <ol>
+        <li>
+          <strong>Connectivity and array structure.</strong> The helper
+          <code>_neighbor_offsets</code> supplies the four orthogonal offsets
+          or all eight surrounding offsets. Both arrays must be non-empty 2D
+          arrays of equal shape.
+        </li>
+        <li>
+          <strong>Types and binary values.</strong> The image must be
+          <code>uint8</code> with values 0 or 1. Labels must be
+          <code>int32</code>.
+        </li>
+        <li>
+          <strong>Foreground/background agreement.</strong> A background pixel
+          must have label 0. Every foreground pixel must have a positive label.
+          Negative labels are rejected.
+        </li>
+        <li>
+          <strong>Discover every component with BFS.</strong> The code scans
+          row by row. An unvisited foreground pixel starts a new component and
+          is placed in a <code>deque</code>. The queue removes the oldest
+          location using <code>popleft()</code>, so nearby foreground pixels
+          are visited breadth-first.
+        </li>
+        <li>
+          <strong>Check label agreement within the component.</strong> Each
+          pixel reached by BFS must have the starting pixel's label. Otherwise,
+          one connected region has been split across labels.
+        </li>
+        <li>
+          <strong>Check that separate components have separate labels.</strong>
+          A component label is recorded in a set. If another BFS traversal
+          discovers a different component with a label already in that set,
+          disconnected regions were merged incorrectly.
+        </li>
+        <li>
+          <strong>Check consecutive numbering and optional count.</strong> The
+          set of foreground labels must equal
+          <code>{1, 2, ..., detected_count}</code>. If <code>count</code> was
+          supplied, it must equal the number of BFS traversals.
+        </li>
+      </ol>
+
+      <h3>Why use BFS for verification?</h3>
+      <p>
+        BFS is short and easy to reason about, while the students implement
+        DFS or Union-Find. Using a different traversal reduces the chance of
+        repeating the same implementation mistake in both the algorithm and
+        its checker. The checker still applies the same mathematical
+        connectivity rule.
+      </p>
+
+      <div class="callout">
+        <strong>Connectivity demonstration</strong>
+        <pre><code>import numpy as np
+
+image = np.array([[1, 0],
+                  [0, 1]], dtype=np.uint8)</code></pre>
+        <p>
+          Under 4-connectivity, these diagonal pixels are two components, so
+          the labels are <code>[[1, 0], [0, 2]]</code>. Under 8-connectivity,
+          they are one component, so the labels are
+          <code>[[1, 0], [0, 1]]</code>.
+        </p>
+      </div>
+
+      <h3>Use it after an algorithm call</h3>
+      <pre><code>import numpy as np
+from image_generator import generate_image
+from validator import validate
+from dfs_iterative import dfs_iterative
+
+image = generate_image(20, 25, pattern="random", density=0.25, seed=7)
+labels, count = dfs_iterative(image, connectivity=8)
+
+if validate(image, labels, connectivity=8, count=count):
+    print("The result satisfies the CCL contract.")
+else:
+    print("The result is incorrect; inspect the labels and count.")</code></pre>
+      <p class="small">
+        This example can be run after Pair 1 implements the stub. While it is
+        still a stub, the call raises <code>NotImplementedError</code>.
+      </p>
+
+      <h3>Built-in reference tests</h3>
+      <p>
+        The file includes fixed expected label matrices for empty and full
+        images, a single pixel, diagonal pixels, a checkerboard, multiple
+        components, one-row and one-column images, and the project PDF example.
+        Positive examples are checked for both connectivity rules. Incorrect
+        matrices test split components, merged components, background errors,
+        non-consecutive labels, a wrong count, wrong dtype, and mismatched
+        dimensions.
+      </p>
+      <pre><code>python validator.py</code></pre>
+      <p>
+        The script prints one <code>PASS</code> line per fixture and raises an
+        assertion if a fixed expectation is wrong. The tests verify the
+        validator itself; they do not prove a student algorithm is correct.
+      </p>
+
+      <h3>Complexity to explain</h3>
+      <p>
+        Let <code>H</code> and <code>W</code> be the image height and width.
+        Every pixel is considered during the outer scan. Each foreground pixel
+        is enqueued at most once, and checks at most eight neighbors. Therefore,
+        the worst-case running time is <code>O(H * W)</code>. The
+        <code>visited</code> matrix and BFS queue can each use
+        <code>O(H * W)</code> additional space in the worst case.
+      </p>
+    </section>
+
+    <section id="generator">
+      <h2>3. The image generator</h2>
+      <p>
+        <a href="image_generator.py"><code>image_generator.py</code></a>
+        returns ordinary NumPy arrays. It is intentionally separate from
+        algorithm measurement: generate the image first, then time only the
+        CCL function.
+      </p>
+
+      <h3>Main generation interface</h3>
+      <pre><code>generate_image(
+    height,
+    width,
+    density=0.3,
+    pattern="random",
+    seed=42,
+    component_count=None,
+    component_size=None,
+    component_sizes=None,
+)</code></pre>
+      <p>
+        The result is a two-dimensional <code>uint8</code> array with values
+        0 (background) and 1 (foreground). Height and width must be positive
+        integers; density must be between 0 and 1. Invalid pattern names or
+        incompatible sizes raise an error instead of silently generating a
+        different image.
+      </p>
+
+      <h3>Supported patterns and their guarantees</h3>
+      <table>
+        <thead>
+          <tr><th>Pattern</th><th>How it is made</th><th>Component-count facts</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>random</code></td>
+            <td>Each pixel is foreground with probability <code>density</code>, using NumPy's seeded random generator.</td>
+            <td>Count is not fixed; it depends on the generated image and connectivity.</td>
+          </tr>
+          <tr>
+            <td><code>isolated_pixels</code></td>
+            <td>Places pixels on every other row and column.</td>
+            <td>Exactly the requested count for both connectivities, up to <code>ceil(H/2) * ceil(W/2)</code>. If omitted, count is approximately <code>round(density * H * W)</code>, capped by capacity.</td>
+          </tr>
+          <tr>
+            <td><code>large_regions</code></td>
+            <td>Places filled rectangular regions in separated tiles.</td>
+            <td>Exactly <code>component_count</code> for both connectivities when the requested regions fit.</td>
+          </tr>
+          <tr>
+            <td><code>geometric_shapes</code></td>
+            <td>Places ellipse-like, diamond-like, and rectangular masks in separated tiles.</td>
+            <td>Exactly <code>component_count</code> for both connectivities when shapes fit. Use a size per component for varied shapes and sizes.</td>
+          </tr>
+          <tr>
+            <td><code>long_paths</code></td>
+            <td>Places horizontal lines on rows 0, 2, 4, and so on.</td>
+            <td>Exactly one component per path for both connectivities if each path fits within the width.</td>
+          </tr>
+          <tr>
+            <td><code>checkerboard</code></td>
+            <td>Foreground pixels occupy alternating cells, beginning at the top-left.</td>
+            <td>Each foreground pixel is a separate component under 4-connectivity. Diagonal pixels may be joined under 8-connectivity.</td>
+          </tr>
+          <tr>
+            <td><code>empty</code></td>
+            <td>All pixels are 0.</td>
+            <td>Zero components.</td>
+          </tr>
+          <tr>
+            <td><code>full</code></td>
+            <td>All pixels are 1.</td>
+            <td>One component for either connectivity.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Density is not always an exact percentage</h3>
+      <p>
+        For <code>random</code>, density is the probability of foreground at
+        each pixel. This makes the expected density close to the requested
+        value over many pixels; it does not promise that every image has
+        exactly that fraction. For structured patterns, density may be ignored
+        because the pattern and component sizes determine the foreground.
+      </p>
+      <pre><code>from image_generator import calculate_density, generate_image
+
+image = generate_image(100, 100, density=0.3, pattern="random", seed=42)
+print("Actual density:", calculate_density(image))</code></pre>
+      <p>
+        <code>calculate_density</code> counts the foreground cells and divides
+        by the number of cells. It accepts a non-empty 2D array containing
+        only 0 and 1.
+      </p>
+
+      <h3>Controlling component count and size</h3>
+      <p>
+        <code>component_count</code> requests the number of components in
+        supported structured patterns. For tiled patterns,
+        <code>component_size</code> can be one integer (a square) or a pair
+        <code>(height, width)</code>. <code>component_sizes</code> gives a size
+        for each component and implies the count if it was not supplied.
+        Region and geometric tiles have blank borders so that neighboring
+        tiles cannot touch, even diagonally.
+      </p>
+      <pre><code># Four rectangular regions, each 8 rows by 12 columns.
+regions = generate_image(
+    64, 64,
+    pattern="large_regions",
+    component_count=4,
+    component_size=(8, 12),
+    seed=42,
+)
+
+# Four geometric shapes with different bounding-box sizes.
+shapes = generate_image(
+    64, 64,
+    pattern="geometric_shapes",
+    component_sizes=[(5, 8), (9, 6), (7, 7), (4, 10)],
+    seed=42,
+)
+
+# Three horizontal paths with different lengths.
+paths = generate_image(
+    20, 30,
+    pattern="long_paths",
+    component_sizes=[30, 18, 7],
+    seed=42,
+)</code></pre>
+      <p class="small">
+        The generator raises <code>ValueError</code> if shapes cannot fit with
+        the required empty border, if too many isolated pixels are requested,
+        or if a path is longer than the image width. Random images do not
+        support explicit component-count controls.
+      </p>
+
+      <h3>Reproducibility</h3>
+      <p>
+        A fixed <code>seed</code> is passed to
+        <code>numpy.random.default_rng</code>. Calling the generator again with
+        the same dimensions, density, pattern, and seed recreates the same
+        random image. Keep the seed fixed when comparing algorithms so they
+        see identical data.
+      </p>
+
+      <h3>Loading, saving, and displaying</h3>
+      <ul>
+        <li><code>load_binary_image(path)</code> loads <code>.npy</code> with NumPy and other image formats with Matplotlib, then converts pixels to 0/1.</li>
+        <li><code>save_binary_image(image, path)</code> saves <code>.npy</code> or a Matplotlib-supported image; missing parent directories are created.</li>
+        <li><code>display_binary_image(image)</code> shows background in black and foreground in white.</li>
+        <li><code>display_labeled_image(labels)</code> displays background in black and positive labels in component colors.</li>
+        <li><code>display_comparison(image, labels)</code> shows the binary and labeled arrays side by side.</li>
+      </ul>
+      <pre><code>from image_generator import (
+    display_binary_image,
+    generate_image,
+    load_binary_image,
+    save_binary_image,
+)
+
+image = generate_image(40, 50, pattern="checkerboard", seed=3)
+save_binary_image(image, "examples/checkerboard.png")
+reloaded = load_binary_image("examples/checkerboard.png")
+display_binary_image(reloaded)</code></pre>
+      <p>
+        For non-binary image files, color channels are averaged to grayscale
+        and thresholded. Values at or below 1 use a 0.5 threshold; larger-range
+        values use a 127.5 threshold. Use a binary source image if a different
+        thresholding policy is required.
+      </p>
+    </section>
+
+    <section id="complexity">
+      <h2>4. Time, memory, and graphs</h2>
+      <p>
+        <a href="complexity.py"><code>complexity.py</code></a> preserves the
+        lab-style wrapper interface: a measurement tool supplies one input
+        size to a function. The wrapper should look up an already-generated
+        image and call only the algorithm.
+      </p>
+
+      <h3>Shared experimental parameters</h3>
+      <table>
+        <tbody>
+          <tr><th><code>IMAGE_SIZES</code></th><td>Default square images: 32x32, 64x64, and 128x128.</td></tr>
+          <tr><th><code>DENSITIES</code></th><td>Default random-image target densities: 0.2 and 0.7.</td></tr>
+          <tr><th><code>PATTERNS</code></th><td>Default set: random, isolated pixels, large regions, checkerboard.</td></tr>
+          <tr><th><code>RANDOM_SEEDS</code></th><td>Default seed: 42.</td></tr>
+          <tr><th><code>CONNECTIVITY_VALUES</code></th><td>Both 4 and 8.</td></tr>
+          <tr><th><code>COMPONENT_COUNTS</code></th><td>Default structured counts: 1 and 8.</td></tr>
+          <tr><th><code>REPETITIONS</code></th><td>Default number of trials per input size: 5.</td></tr>
+        </tbody>
+      </table>
+      <p>
+        Edit these constants in <code>complexity.py</code> or the selected
+        pair's runner. Main graph input size is total pixels,
+        <code>height * width</code>, not just the image height.
+      </p>
+
+      <h3>Prepare data outside the measured function</h3>
+      <pre><code>from complexity import IMAGE_SIZES, measure_complexity
+from dfs_iterative import dfs_iterative
+from image_generator import generate_image
+
+# Generation is deliberately outside the timed wrapper.
+images_by_size = {}
+for height, width in IMAGE_SIZES:
+    size = height * width
+    images_by_size[size] = generate_image(
+        height, width, density=0.3, pattern="random", seed=42
+    )
+
+def run_at_size(pixel_count):
+    image = images_by_size[pixel_count]
+    return dfs_iterative(image, connectivity=4)
+
+times = measure_complexity(
+    run_at_size,
+    [height * width for height, width in IMAGE_SIZES],
+    repetitions=5,
+)</code></pre>
+      <p class="small">
+        Replace the algorithm import with the function being studied. This
+        example is runnable after the selected CCL function has been
+        implemented.
+      </p>
+
+      <h3>Execution time</h3>
+      <p>
+        <code>measure_complexity(function, input_sizes, repetitions=5)</code>
+        measures each <code>function(size)</code> call with
+        <code>time.perf_counter()</code>, then returns the average seconds for
+        each size. <code>perf_counter</code> is designed for measuring elapsed
+        intervals with high resolution.
+      </p>
+      <p>
+        <code>analyze_complexity(...)</code> also writes a graph and CSV under
+        the selected output directory. Set <code>show=False</code> to save
+        without opening a plot window.
+      </p>
+      <pre><code>from complexity import analyze_complexity
+
+times = analyze_complexity(
+    run_at_size,
+    [height * width for height, width in IMAGE_SIZES],
+    repetitions=5,
+    label="Iterative DFS, 4-connectivity",
+    output_directory="results/dfs_iterative",
+    filename="random_4_time",
+    show=False,
+)</code></pre>
+
+      <h3>Peak traced memory</h3>
+      <p>
+        <code>measure_memory</code> uses Python's
+        <code>tracemalloc</code>. It starts tracing, runs the wrapper, reads
+        <code>get_traced_memory()</code>, records the peak bytes, and stops
+        tracing in a <code>finally</code> block. It averages separate memory
+        trials and returns bytes.
+      </p>
+      <div class="callout warning-box">
+        <strong>Important interpretation:</strong> tracemalloc reports memory
+        allocations it tracks. It does not necessarily equal the process's
+        complete memory consumption and may miss memory allocated internally
+        by native libraries. Report it as <em>peak traced memory</em>, not
+        total RAM usage.
+      </div>
+      <p>
+        Memory measurement can affect execution speed, so the project measures
+        time and memory in separate runs. Do not combine them in one timed
+        call.
+      </p>
+      <pre><code>from complexity import analyze_memory
+
+peak_bytes = analyze_memory(
+    run_at_size,
+    [height * width for height, width in IMAGE_SIZES],
+    repetitions=5,
+    label="Iterative DFS peak traced memory",
+    output_directory="results/dfs_iterative",
+    filename="random_4_memory",
+    show=False,
+)</code></pre>
+
+      <h3>Comparing multiple curves</h3>
+      <p>
+        <code>compare_performance</code> accepts a mapping from a readable
+        series name to a <code>function(size)</code> wrapper. Use clear labels
+        to put baseline, optimized, algorithms, and connectivity rules on the
+        same graph.
+      </p>
+      <pre><code>from complexity import compare_performance
+
+def make_wrapper(function, connectivity):
+    def run_at_size(pixel_count):
+        image = images_by_size[pixel_count]
+        return function(image, connectivity=connectivity)
+    return run_at_size
+
+curves = {
+    "Baseline (4-connectivity)": make_wrapper(dfs_iterative, 4),
+    "Optimized (4-connectivity)": make_wrapper(dfs_iterative_optimized, 4),
+    "Baseline (8-connectivity)": make_wrapper(dfs_iterative, 8),
+    "Optimized (8-connectivity)": make_wrapper(dfs_iterative_optimized, 8),
+}
+
+comparison = compare_performance(
+    curves,
+    input_sizes=[height * width for height, width in IMAGE_SIZES],
+    repetitions=5,
+    metric="time",       # use "memory" for peak traced bytes
+    output_directory="results/dfs_iterative",
+    filename="baseline_optimized_connectivity",
+    title="DFS time: baseline, optimized, and connectivity",
+    show=False,
+)</code></pre>
+      <p>
+        It returns a dictionary of measured averages. Memory graphs
+        automatically choose bytes, KiB, or MiB based on the largest value.
+        Graph input size remains total pixels for either metric.
+      </p>
+      <p class="small">
+        This example assumes <code>images_by_size</code> was prepared as in
+        the previous example and that the four CCL functions have been
+        implemented.
+      </p>
+
+      <h3>Pair-specific experiment runner</h3>
+      <p>
+        Each algorithm file calls
+        <code>run_algorithm_experiments</code> with its own baseline and
+        optimized functions. The helper:
+      </p>
+      <ol>
+        <li>Creates all requested image cases before measurements begin.</li>
+        <li>Runs an untimed preflight for each version and connectivity.</li>
+        <li>Uses the independent validator and checks that preflight did not change the image.</li>
+        <li>Skips unfinished or incorrect versions with a clear message.</li>
+        <li>Runs time and memory experiments separately for valid versions.</li>
+        <li>Saves 4- and 8-connectivity, baseline, and optimized curves in that pair's result folder.</li>
+      </ol>
+      <pre><code>run_algorithm_experiments(
+    {"Baseline": dfs_iterative, "Optimized": dfs_iterative_optimized},
+    "dfs_iterative",
+    generate_image,
+    validate,
+    image_sizes=IMAGE_SIZES,
+    densities=DENSITIES,
+    patterns=("random", "isolated_pixels", "large_regions"),
+    connectivity_values=(4, 8),
+    seeds=(42,),
+    component_counts=(1, 8),
+    repetitions=5,
+)</code></pre>
+      <p class="small">
+        If changing the patterns, make sure the chosen component counts are
+        valid for each pattern. For example, an empty image requires count 0
+        and a full image requires count 1. Random patterns do not receive an
+        explicit component count.
+      </p>
+
+      <h3>Failures and the CSV files</h3>
+      <p>
+        A failed trial is never recorded as zero seconds or zero bytes. The
+        tool prints the exception type and message, including
+        <code>RecursionError</code>, records the trial with status
+        <code>failed</code>, and returns <code>None</code> for that input size
+        if any repetition failed. The graph leaves that point out and the CSV
+        preserves the failure information.
+      </p>
+      <p>
+        CSV columns include the pixel count, repetition number, value, status,
+        and error text. Comparison CSVs also identify the curve. If no version
+        passes preflight, pair experiments generate no graphs or CSV results;
+        this avoids presenting invented data.
+      </p>
+      <p>
+        Recursive DFS must keep its recursive implementation. The tools do
+        not increase Python's recursion limit to hide a real limitation.
+      </p>
+    </section>
+
+    <section id="workflow">
+      <h2>5. Recommended pair workflow</h2>
+      <ol>
+        <li>Install dependencies once with <code>python -m pip install -r requirements.txt</code>.</li>
+        <li>Implement only the functions in your pair's algorithm file. Keep the common signature and do not change the input image.</li>
+        <li>Use <code>generate_image</code> to make small cases while debugging; use fixed seeds to reproduce a bug.</li>
+        <li>Call <code>validate(image, labels, connectivity, count)</code> after each implementation change.</li>
+        <li>Run <code>python validator.py</code> to check the independent fixed cases.</li>
+        <li>Adjust the selected experimental parameters in your runner; keep images generated before measurements.</li>
+        <li>Run the pair file, inspect CSV failures and graphs, then interpret the results rather than just copying them into the report.</li>
+        <li>Compare baseline and optimized code on the same images, connectivity, seed, machine, and repetitions.</li>
+      </ol>
+      <pre><code>python dfs_iterative.py
+python dfs_recursive.py
+python union_find.py</code></pre>
+      <p>
+        Importing a pair file does not start experiments. Running a pair file
+        checks readiness first. Until the functions are implemented, it reports
+        that they are unfinished and creates no measurement results.
+      </p>
+      <p>
+        After all six functions are ready, the integration commands are:
+      </p>
+      <pre><code>python main.py
+python main.py --mode run --algorithm dfs_iterative --version baseline \
+  --connectivity 8 --pattern checkerboard --height 64 --width 64
+python main.py --mode compare --pattern random --density 0.3</code></pre>
+      <p class="small">
+        The default <code>main.py</code> mode reports which versions are ready.
+        The comparison mode uses common generated images for every algorithm
+        and saves to <code>results/comparison/</code>.
+      </p>
+    </section>
+
+    <section id="teacher-questions">
+      <h2>6. Explaining the design to the teacher</h2>
+      <details>
+        <summary>Why does the checker use BFS rather than the algorithm being tested?</summary>
+        <p>
+          An independent traversal avoids validating an implementation with
+          itself. BFS is easy to inspect: it starts at an unvisited foreground
+          pixel and visits every reachable foreground neighbor under the
+          selected connectivity.
+        </p>
+      </details>
+      <details>
+        <summary>Why can diagonal pixels change the component count?</summary>
+        <p>
+          4-connectivity considers only shared edges. 8-connectivity also
+          considers diagonal contact. Therefore two pixels may be separate
+          under 4-connectivity and connected under 8-connectivity.
+        </p>
+      </details>
+      <details>
+        <summary>Does the validator require a particular component to be label 1?</summary>
+        <p>
+          No fixed spatial order is prescribed. It requires each component to
+          have one unique positive label and requires the complete label set to
+          be consecutive from 1 through the detected count.
+        </p>
+      </details>
+      <details>
+        <summary>Why are random images generated before timing?</summary>
+        <p>
+          Otherwise the measured time would include random-number generation
+          and setup, not just CCL. Pre-generating data ensures that algorithms
+          receive the same input and that the measurement isolates the intended
+          operation.
+        </p>
+      </details>
+      <details>
+        <summary>Why measure memory separately from time?</summary>
+        <p>
+          Starting and stopping tracemalloc adds profiling work and can change
+          runtime. Separate experiments avoid presenting the profiler's
+          overhead as algorithm execution time.
+        </p>
+      </details>
+      <details>
+        <summary>Is peak traced memory the same as the program's RAM usage?</summary>
+        <p>
+          No. It is the peak of allocations tracked by tracemalloc. Native
+          libraries and other process memory may not be fully represented.
+          State that limitation when describing the measurement.
+        </p>
+      </details>
+      <details>
+        <summary>What happens when recursive DFS hits the recursion limit?</summary>
+        <p>
+          The measurement is recorded as a failure with its exception text.
+          The tool does not silently assign a time of zero and does not raise
+          Python's recursion limit. The limit is part of the observed behavior
+          to analyze.
+        </p>
+      </details>
+      <details>
+        <summary>How do we make the three-way comparison fair?</summary>
+        <p>
+          Run every implementation on the same machine and image data, with
+          the same seeds, size, pattern, connectivity, and number of
+          repetitions. Keep image generation, validation, printing, and
+          plotting outside the measured wrapper.
+        </p>
+      </details>
+    </section>
+
+    <section id="glossary">
+      <h2>7. Short glossary</h2>
+      <table>
+        <tbody>
+          <tr><th>Foreground</th><td>Pixels whose binary value is 1 and which belong to objects or regions.</td></tr>
+          <tr><th>Background</th><td>Pixels whose binary value is 0; their label remains 0.</td></tr>
+          <tr><th>Component</th><td>A maximal set of foreground pixels connected under the chosen neighborhood rule.</td></tr>
+          <tr><th>Connectivity</th><td>The rule defining which nearby pixels count as neighbors: 4 or 8.</td></tr>
+          <tr><th>Seed</th><td>A value that initializes a pseudo-random generator so a random image can be reproduced.</td></tr>
+          <tr><th>Wrapper</th><td>A function accepting a pixel count and looking up prepared input before calling the algorithm.</td></tr>
+          <tr><th>Preflight</th><td>An untimed small correctness/readiness check performed before experiments.</td></tr>
+          <tr><th>Peak traced memory</th><td>The maximum memory allocation observed by tracemalloc during one call; not necessarily total process memory.</td></tr>
+          <tr><th>Empirical complexity</th><td>Observed time or memory as input size changes; it complements, but does not replace, theoretical analysis.</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <strong>One-sentence summary:</strong>
+        generate consistent test images, run a student algorithm, verify it
+        independently with BFS, and measure only the algorithm while recording
+        failures honestly.
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Connected Component Labeling project - shared infrastructure guide
+  </footer>
+</body>
+</html>

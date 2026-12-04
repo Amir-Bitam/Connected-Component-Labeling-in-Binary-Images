@@ -35,3 +35,6 @@ cmake-build-*/
 .coverage
 htmlcov/
 coverage/
+
+# Experimental graphs and measurements
+results/
