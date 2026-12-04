@@ -12,6 +12,7 @@ their input image.
 | --- | --- |
 | `main.py` | Command-line runner and final comparison of all versions |
 | `image_generator.py` | Reproducible image generation, I/O, and display helpers |
+| `images/` | Shared, saved PNG inputs used by tests and experiments |
 | `validator.py` | Independent BFS-based correctness validator and reference tests |
 | `complexity.py` | Shared time/memory measurement, CSV, graph, and experiment tools |
 | `dfs_iterative.py` | Pair 1: iterative DFS and optimized version |
@@ -51,6 +52,17 @@ python -m pip install -r requirements.txt
 NumPy and Matplotlib are the only required third-party packages. Pillow is
 provided as a Matplotlib dependency for common image formats.
 
+Generate the shared default input dataset once before running pair experiments:
+
+```bash
+python image_generator.py
+```
+
+This prepares the 51 default PNG cases in `images/`. Existing valid images are
+reused. The dataset files are shared input assets, not measurement results.
+The `images/` folder is not ignored by Git, so the generated inputs can be
+included in the project commit.
+
 ## Image generation
 
 `generate_image(height, width, density=0.3, pattern="random", seed=42, ...)`
@@ -58,6 +70,14 @@ returns a `uint8` NumPy array with values `0` and `1`. A fixed seed makes
 random images reproducible. Density is a target for random images and does
 not describe the actual density of every structured pattern;
 `calculate_density(image)` returns the actual density.
+
+The project workflow is to generate and save test images first, then load
+those same files for algorithm tests and measurements. `python image_generator.py`
+creates the default suite. `generate_image_dataset(...)` can create another suite, and
+`save_image_to_dataset(...)` can prepare one custom case. During
+tests, use `load_image_from_dataset(...)`; it never silently creates a missing
+file. Filenames encode the image parameters, and a fixed seed makes the
+generated files repeatable.
 
 Supported patterns are `random`, `isolated_pixels`, `large_regions`,
 `checkerboard`, `geometric_shapes`, `long_paths`, `empty`, and `full`.
@@ -75,19 +95,33 @@ counts/sizes in applicable structured patterns:
   8-connectivity.
 - Random images do not guarantee an exact component count.
 
-`load_binary_image` and `save_binary_image` support `.npy` arrays and common
-Matplotlib-readable/writable image formats. `display_binary_image`,
+`load_image_from_dataset` loads a saved project input from `images/`.
+`image_dataset_path` returns the filename for a parameter set. For custom
+images, `save_image_to_dataset` generates and saves one case;
+`save_binary_image` and `load_binary_image` also support `.npy` arrays and
+common Matplotlib-readable/writable formats. `display_binary_image`,
 `display_labeled_image`, and `display_comparison` provide simple visualization.
 
 Example:
 
 ```python
-from image_generator import calculate_density, generate_image
+from image_generator import calculate_density, load_image_from_dataset
 
-image = generate_image(
-    64, 64, pattern="large_regions", component_count=4, component_size=(8, 12)
+image = load_image_from_dataset(
+    64, 64, density=0.2, pattern="large_regions", seed=42, component_count=8
 )
 print(calculate_density(image))
+```
+
+Prepare a custom structured input once if it is not part of the shared suite:
+
+```python
+from image_generator import save_image_to_dataset
+
+save_image_to_dataset(
+    64, 64, pattern="large_regions", seed=42,
+    component_count=4, component_size=(8, 12),
+)
 ```
 
 ## Validation
@@ -116,8 +150,8 @@ python validator.py
 
 `complexity.py` reuses the labs' `measure_complexity(function, input_sizes,
 repetitions=5)` and `analyze_complexity(...)` wrapper model. Input images must
-be generated before measurement; pass wrappers that accept the total pixel
-count (`height * width`) and run only the algorithm. The shared parameter
+be loaded from `images/` before measurement; pass wrappers that accept the
+total pixel count (`height * width`) and run only the algorithm. The shared parameter
 constants (`IMAGE_SIZES`, `DENSITIES`, `PATTERNS`, `RANDOM_SEEDS`,
 `CONNECTIVITY_VALUES`, `COMPONENT_COUNTS`, and `REPETITIONS`) are easy to edit
 in `complexity.py` or in each pair's runner.
@@ -129,8 +163,9 @@ separately. Failures, including `RecursionError`, are reported and saved in
 CSV rather than counted as zero.
 
 `compare_performance(functions, input_sizes, ...)` plots multiple wrappers on
-one graph, and `run_algorithm_experiments(...)` creates images before measuring
-one pair's baseline and optimized functions. Measurements are saved as CSV,
+one graph, and `run_algorithm_experiments(...)` loads the selected saved
+images before measuring one pair's baseline and optimized functions.
+Measurements are saved as CSV,
 and graphs are saved automatically. Memory graphs select readable bytes, KiB,
 or MiB units. Output directories are created as needed:
 
@@ -152,8 +187,9 @@ python union_find.py
 ```
 
 The skeletons report unfinished or failing preflight checks and do not produce
-fake measurement data. Graphs are saved automatically; open the saved image
-files to view them.
+fake measurement data. Run `python image_generator.py` first if the shared
+input dataset is not present. Graphs are saved automatically; open the saved
+image files to view them.
 
 ## Final comparison
 
@@ -176,11 +212,11 @@ For structured patterns, `--component-count N` can be supplied. Use
 `--component-size HEIGHT WIDTH` for tiled regions/shapes or `--path-length N`
 for horizontal paths.
 
-Compare all implemented baseline and optimized versions using shared generated
-images, the same seeds, measurement methods, and machine:
+Compare all implemented baseline and optimized versions using the same saved
+images, seeds, measurement methods, and machine:
 
 ```bash
-python main.py --mode compare --pattern random --density 0.3
+python main.py --mode compare --pattern random --density 0.2
 ```
 
 Unfinished or invalid versions are clearly excluded during preflight. The final

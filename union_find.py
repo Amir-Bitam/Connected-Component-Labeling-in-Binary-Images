@@ -8,7 +8,7 @@ from complexity import (
     REPETITIONS,
     run_algorithm_experiments,
 )
-from image_generator import generate_image
+from image_generator import load_image_from_dataset
 from validator import validate
 
 
@@ -67,7 +67,7 @@ def _run_experiments(show_graphs=False):
             "Optimized": union_find_optimized,
         },
         "union_find",
-        generate_image,
+        load_image_from_dataset,
         validate,
         image_sizes=IMAGE_SIZES,
         densities=DENSITIES,

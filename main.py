@@ -3,10 +3,14 @@
 import argparse
 from pathlib import Path
 
-from complexity import IMAGE_SIZES, RANDOM_SEEDS, REPETITIONS, compare_performance
+from complexity import DENSITIES, IMAGE_SIZES, RANDOM_SEEDS, REPETITIONS, compare_performance
 from dfs_iterative import dfs_iterative, dfs_iterative_optimized
 from dfs_recursive import dfs_recursive, dfs_recursive_optimized
-from image_generator import display_comparison, generate_image
+from image_generator import (
+    display_comparison,
+    generate_image,
+    load_image_from_dataset,
+)
 from union_find import union_find, union_find_optimized
 from validator import validate
 
@@ -56,15 +60,19 @@ def _selected_component_size(args):
 
 
 def _run_one(args):
-    image = generate_image(
-        args.height,
-        args.width,
-        density=args.density,
-        pattern=args.pattern,
-        seed=args.seed,
-        component_count=args.component_count,
-        component_size=_selected_component_size(args),
-    )
+    try:
+        image = load_image_from_dataset(
+            args.height,
+            args.width,
+            density=args.density,
+            pattern=args.pattern,
+            seed=args.seed,
+            component_count=args.component_count,
+            component_size=_selected_component_size(args),
+        )
+    except FileNotFoundError as error:
+        print(error)
+        return
     function = ALGORITHMS[args.algorithm][args.version]
     try:
         labels, count = function(image, args.connectivity)
@@ -90,18 +98,22 @@ def _run_comparison(args):
     if len(set(pixel_counts)) != len(pixel_counts):
         raise ValueError("IMAGE_SIZES must have unique total pixel counts")
 
-    images = {
-        height * width: generate_image(
-            height,
-            width,
-            density=args.density,
-            pattern=args.pattern,
-            seed=args.seed,
-            component_count=args.component_count,
-            component_size=component_size,
-        )
-        for height, width in image_sizes
-    }
+    try:
+        images = {
+            height * width: load_image_from_dataset(
+                height,
+                width,
+                density=args.density,
+                pattern=args.pattern,
+                seed=args.seed,
+                component_count=args.component_count,
+                component_size=component_size,
+            )
+            for height, width in image_sizes
+        }
+    except FileNotFoundError as error:
+        print(error)
+        return
 
     wrappers = {}
     for connectivity in (4, 8):
@@ -162,7 +174,7 @@ def main():
     parser.add_argument("--version", choices=("baseline", "optimized"), default="baseline")
     parser.add_argument("--height", type=int, default=64)
     parser.add_argument("--width", type=int, default=64)
-    parser.add_argument("--density", type=float, default=0.3)
+    parser.add_argument("--density", type=float, default=DENSITIES[0])
     parser.add_argument(
         "--pattern",
         choices=(

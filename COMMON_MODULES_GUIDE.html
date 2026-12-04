@@ -197,8 +197,9 @@
       <h2>1. How the modules fit together</h2>
       <p>
         The three student algorithms are intentionally unfinished. These common
-        modules let each pair generate inputs, check its own output, and measure
-        performance without depending on either of the other pairs.
+        modules let each pair use the same saved input images, check its own
+        output, and measure performance without depending on either of the
+        other pairs.
       </p>
       <div class="grid">
         <article class="card">
@@ -331,12 +332,13 @@ image = np.array([[1, 0],
       </div>
 
       <h3>Use it after an algorithm call</h3>
-      <pre><code>import numpy as np
-from image_generator import generate_image
+      <pre><code>from image_generator import load_image_from_dataset
 from validator import validate
 from dfs_iterative import dfs_iterative
 
-image = generate_image(20, 25, pattern="random", density=0.25, seed=7)
+image = load_image_from_dataset(
+    32, 32, pattern="checkerboard", seed=42
+)
 labels, count = dfs_iterative(image, connectivity=8)
 
 if validate(image, labels, connectivity=8, count=count):
@@ -345,7 +347,9 @@ else:
     print("The result is incorrect; inspect the labels and count.")</code></pre>
       <p class="small">
         This example can be run after Pair 1 implements the stub. While it is
-        still a stub, the call raises <code>NotImplementedError</code>.
+        still a stub, the call raises <code>NotImplementedError</code>. Run
+        <code>python image_generator.py</code> first to prepare the shared
+        image files.
       </p>
 
       <h3>Built-in reference tests</h3>
@@ -380,9 +384,9 @@ else:
       <h2>3. The image generator</h2>
       <p>
         <a href="image_generator.py"><code>image_generator.py</code></a>
-        returns ordinary NumPy arrays. It is intentionally separate from
-        algorithm measurement: generate the image first, then time only the
-        CCL function.
+        creates reproducible NumPy arrays. The project saves its shared
+        experiment dataset in <code>images/</code>; test and benchmark code
+        loads those files instead of generating new inputs for every run.
       </p>
 
       <h3>Main generation interface</h3>
@@ -402,6 +406,27 @@ else:
         integers; density must be between 0 and 1. Invalid pattern names or
         incompatible sizes raise an error instead of silently generating a
         different image.
+      </p>
+      <div class="callout">
+        <strong>Prepare the shared dataset once</strong>
+        <pre><code>python image_generator.py</code></pre>
+        <p>
+          This creates the default PNG suite in the project-root
+          <code>images/</code> folder (currently 51 files across the default
+          sizes, patterns, densities, seeds, and component counts). Filenames
+          encode their parameters. Existing valid files are reused, so
+          rerunning the command does not change the inputs. The PNG files are
+          shared project assets and are not ignored by Git.
+        </p>
+      </div>
+      <p>
+        <code>generate_image_dataset(...)</code> prepares a configured suite.
+        <code>save_image_to_dataset(...)</code> prepares one custom case.
+        <code>load_image_from_dataset(...)</code> finds and loads a previously
+        saved file; it never silently generates a missing image. Its
+        <code>FileNotFoundError</code> explains how to prepare the missing
+        case. Use <code>overwrite=True</code> with the save/generate functions
+        only when intentionally regenerating existing assets.
       </p>
 
       <h3>Supported patterns and their guarantees</h3>
@@ -470,6 +495,15 @@ print("Actual density:", calculate_density(image))</code></pre>
         by the number of cells. It accepts a non-empty 2D array containing
         only 0 and 1.
       </p>
+      <p>
+        The code above is useful when studying the generator itself. For a
+        repeatable algorithm test, load the already-saved case instead:
+      </p>
+      <pre><code>from image_generator import load_image_from_dataset
+
+image = load_image_from_dataset(
+    64, 64, density=0.2, pattern="random", seed=42
+)</code></pre>
 
       <h3>Controlling component count and size</h3>
       <p>
@@ -523,6 +557,10 @@ paths = generate_image(
 
       <h3>Loading, saving, and displaying</h3>
       <ul>
+        <li><code>image_dataset_path(...)</code> returns the expected path for a set of parameters.</li>
+        <li><code>save_image_to_dataset(...)</code> generates and saves one reusable input image.</li>
+        <li><code>load_image_from_dataset(...)</code> loads an existing dataset file and errors if it is missing.</li>
+        <li><code>generate_image_dataset(...)</code> prepares the default or a custom suite of cases.</li>
         <li><code>load_binary_image(path)</code> loads <code>.npy</code> with NumPy and other image formats with Matplotlib, then converts pixels to 0/1.</li>
         <li><code>save_binary_image(image, path)</code> saves <code>.npy</code> or a Matplotlib-supported image; missing parent directories are created.</li>
         <li><code>display_binary_image(image)</code> shows background in black and foreground in white.</li>
@@ -562,7 +600,7 @@ display_binary_image(reloaded)</code></pre>
         <tbody>
           <tr><th><code>IMAGE_SIZES</code></th><td>Default square images: 32x32, 64x64, and 128x128.</td></tr>
           <tr><th><code>DENSITIES</code></th><td>Default random-image target densities: 0.2 and 0.7.</td></tr>
-          <tr><th><code>PATTERNS</code></th><td>Default set: random, isolated pixels, large regions, checkerboard.</td></tr>
+          <tr><th><code>PATTERNS</code></th><td>Default set: random, isolated pixels, large regions, checkerboard, geometric shapes, paths, empty, and full.</td></tr>
           <tr><th><code>RANDOM_SEEDS</code></th><td>Default seed: 42.</td></tr>
           <tr><th><code>CONNECTIVITY_VALUES</code></th><td>Both 4 and 8.</td></tr>
           <tr><th><code>COMPONENT_COUNTS</code></th><td>Default structured counts: 1 and 8.</td></tr>
@@ -575,17 +613,23 @@ display_binary_image(reloaded)</code></pre>
         <code>height * width</code>, not just the image height.
       </p>
 
-      <h3>Prepare data outside the measured function</h3>
+      <h3>Load data before the measured function</h3>
+      <p>
+        Prepare the suite once with <code>python image_generator.py</code>.
+        Before a measurement begins, load each selected image from
+        <code>images/</code> and keep it in a lookup table. The wrapper should
+        perform only the algorithm call, not file I/O or image generation.
+      </p>
       <pre><code>from complexity import IMAGE_SIZES, measure_complexity
 from dfs_iterative import dfs_iterative
-from image_generator import generate_image
+from image_generator import load_image_from_dataset
 
-# Generation is deliberately outside the timed wrapper.
+# File loading is also outside the timed wrapper.
 images_by_size = {}
 for height, width in IMAGE_SIZES:
     size = height * width
-    images_by_size[size] = generate_image(
-        height, width, density=0.3, pattern="random", seed=42
+    images_by_size[size] = load_image_from_dataset(
+        height, width, density=0.2, pattern="random", seed=42
     )
 
 def run_at_size(pixel_count):
@@ -668,6 +712,7 @@ peak_bytes = analyze_memory(
         same graph.
       </p>
       <pre><code>from complexity import compare_performance
+from dfs_iterative import dfs_iterative, dfs_iterative_optimized
 
 def make_wrapper(function, connectivity):
     def run_at_size(pixel_count):
@@ -707,10 +752,10 @@ comparison = compare_performance(
       <p>
         Each algorithm file calls
         <code>run_algorithm_experiments</code> with its own baseline and
-        optimized functions. The helper:
+        optimized functions and <code>load_image_from_dataset</code>. The helper:
       </p>
       <ol>
-        <li>Creates all requested image cases before measurements begin.</li>
+        <li>Loads all requested image cases from the saved <code>images/</code> folder before measurements begin.</li>
         <li>Runs an untimed preflight for each version and connectivity.</li>
         <li>Uses the independent validator and checks that preflight did not change the image.</li>
         <li>Skips unfinished or incorrect versions with a clear message.</li>
@@ -720,7 +765,7 @@ comparison = compare_performance(
       <pre><code>run_algorithm_experiments(
     {"Baseline": dfs_iterative, "Optimized": dfs_iterative_optimized},
     "dfs_iterative",
-    generate_image,
+    load_image_from_dataset,
     validate,
     image_sizes=IMAGE_SIZES,
     densities=DENSITIES,
@@ -761,12 +806,13 @@ comparison = compare_performance(
     <section id="workflow">
       <h2>5. Recommended pair workflow</h2>
       <ol>
-        <li>Install dependencies once with <code>python -m pip install -r requirements.txt</code>.</li>
+        <li>Install dependencies with <code>python -m pip install -r requirements.txt</code>.</li>
+        <li>Prepare the common input files once with <code>python image_generator.py</code>; this saves them in <code>images/</code>.</li>
         <li>Implement only the functions in your pair's algorithm file. Keep the common signature and do not change the input image.</li>
-        <li>Use <code>generate_image</code> to make small cases while debugging; use fixed seeds to reproduce a bug.</li>
+        <li>Load existing cases with <code>load_image_from_dataset</code>. Use <code>save_image_to_dataset</code> to add a custom case before testing it.</li>
         <li>Call <code>validate(image, labels, connectivity, count)</code> after each implementation change.</li>
         <li>Run <code>python validator.py</code> to check the independent fixed cases.</li>
-        <li>Adjust the selected experimental parameters in your runner; keep images generated before measurements.</li>
+        <li>Adjust the selected experimental parameters in your runner; ensure matching image files exist before measurements.</li>
         <li>Run the pair file, inspect CSV failures and graphs, then interpret the results rather than just copying them into the report.</li>
         <li>Compare baseline and optimized code on the same images, connectivity, seed, machine, and repetitions.</li>
       </ol>
@@ -774,8 +820,10 @@ comparison = compare_performance(
 python dfs_recursive.py
 python union_find.py</code></pre>
       <p>
-        Importing a pair file does not start experiments. Running a pair file
-        checks readiness first. Until the functions are implemented, it reports
+        Importing a pair file does not start experiments. Run
+        <code>python image_generator.py</code> before a pair script so its
+        selected input files exist. The script loads those saved files, then
+        checks readiness. Until the functions are implemented, it reports
         that they are unfinished and creates no measurement results.
       </p>
       <p>
@@ -784,11 +832,11 @@ python union_find.py</code></pre>
       <pre><code>python main.py
 python main.py --mode run --algorithm dfs_iterative --version baseline \
   --connectivity 8 --pattern checkerboard --height 64 --width 64
-python main.py --mode compare --pattern random --density 0.3</code></pre>
+python main.py --mode compare --pattern random --density 0.2</code></pre>
       <p class="small">
         The default <code>main.py</code> mode reports which versions are ready.
-        The comparison mode uses common generated images for every algorithm
-        and saves to <code>results/comparison/</code>.
+       The comparison mode loads common saved images for every algorithm and
+       saves measurements to <code>results/comparison/</code>.
       </p>
     </section>
 
@@ -820,12 +868,12 @@ python main.py --mode compare --pattern random --density 0.3</code></pre>
         </p>
       </details>
       <details>
-        <summary>Why are random images generated before timing?</summary>
+        <summary>Why save the input images before timing?</summary>
         <p>
-          Otherwise the measured time would include random-number generation
-          and setup, not just CCL. Pre-generating data ensures that algorithms
-          receive the same input and that the measurement isolates the intended
-          operation.
+          Saved images make test cases repeatable and easy to share. Loading
+          them before timing means file I/O and random-number generation are
+          not included in CCL execution time. All implementations can use the
+          exact same input files.
         </p>
       </details>
       <details>

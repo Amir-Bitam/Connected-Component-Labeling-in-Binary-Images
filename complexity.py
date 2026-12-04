@@ -17,7 +17,16 @@ import matplotlib.pyplot as plt
 
 IMAGE_SIZES = [(32, 32), (64, 64), (128, 128)]
 DENSITIES = (0.2, 0.7)
-PATTERNS = ("random", "isolated_pixels", "large_regions", "checkerboard")
+PATTERNS = (
+    "random",
+    "isolated_pixels",
+    "large_regions",
+    "checkerboard",
+    "geometric_shapes",
+    "long_paths",
+    "empty",
+    "full",
+)
 RANDOM_SEEDS = (42,)
 CONNECTIVITY_VALUES = (4, 8)
 COMPONENT_COUNTS = (1, 8)
@@ -418,7 +427,7 @@ def _save_graph_only(
 def run_algorithm_experiments(
     functions: Mapping[str, Callable[[Any, int], Any]],
     algorithm_name: str,
-    image_generator: Callable[..., Any],
+    image_loader: Callable[..., Any],
     validator: Callable[..., bool],
     image_sizes: Sequence[Tuple[int, int]] = IMAGE_SIZES,
     densities: Sequence[float] = DENSITIES,
@@ -431,9 +440,9 @@ def run_algorithm_experiments(
 ) -> None:
     """Run one pair's baseline/optimized studies without importing other pairs.
 
-    Every image is generated before the first measurement. A small preflight
-    test excludes still-unimplemented or incorrect versions without creating
-    success-shaped benchmark data.
+    Every image is loaded from the saved dataset before the first measurement.
+    A small preflight test excludes still-unimplemented or incorrect versions
+    without creating success-shaped benchmark data.
     """
     import numpy as np
 
@@ -466,20 +475,26 @@ def run_algorithm_experiments(
         raise ValueError("The selected parameters produce no experiment cases")
 
     images = {}
-    for height, width in image_sizes:
-        for pattern, density, seed, component_count in cases:
-            options = {}
-            if component_count is not None:
-                options["component_count"] = component_count
-            image = image_generator(
-                height,
-                width,
-                density=density,
-                pattern=pattern,
-                seed=seed,
-                **options
-            )
-            images[(height * width, pattern, density, seed, component_count)] = image
+    try:
+        for height, width in image_sizes:
+            for pattern, density, seed, component_count in cases:
+                options = {}
+                if component_count is not None:
+                    options["component_count"] = component_count
+                image = image_loader(
+                    height,
+                    width,
+                    density=density,
+                    pattern=pattern,
+                    seed=seed,
+                    **options
+                )
+                images[
+                    (height * width, pattern, density, seed, component_count)
+                ] = image
+    except FileNotFoundError as error:
+        print(error)
+        return
 
     output_directory = RESULTS_ROOT / algorithm_name
     eligible_by_connectivity = {}

@@ -1,6 +1,7 @@
 """Binary image generation, loading, saving, and visualization helpers."""
 
 from pathlib import Path
+import re
 from typing import Optional, Sequence, Tuple, Union
 
 import matplotlib.pyplot as plt
@@ -8,6 +9,7 @@ import numpy as np
 
 
 Size = Union[int, Tuple[int, int]]
+DEFAULT_IMAGE_DIRECTORY = Path(__file__).resolve().parent / "images"
 
 
 def _validate_dimensions(height: int, width: int) -> Tuple[int, int]:
@@ -313,6 +315,253 @@ def save_binary_image(image: np.ndarray, path: Union[str, Path]) -> None:
         plt.imsave(path, array, cmap="gray", vmin=0, vmax=1)
 
 
+def _dataset_component_count(pattern: str, component_count: Optional[int]):
+    if component_count is not None:
+        return component_count
+    if pattern in ("large_regions", "geometric", "geometric_shapes", "long_paths", "full"):
+        return 1
+    if pattern == "empty":
+        return 0
+    return None
+
+
+def _dataset_density(
+    pattern: str, density: Optional[float], component_count: Optional[int]
+) -> Optional[float]:
+    if pattern == "random" or (
+        pattern in ("isolated", "isolated_pixels") and component_count is None
+    ):
+        return density
+    return None
+
+
+def _size_token(size: Optional[Size]) -> str:
+    if size is None:
+        return "default"
+    if isinstance(size, (int, np.integer)):
+        return str(int(size))
+    return "x".join(str(int(value)) for value in size)
+
+
+def image_dataset_path(
+    height: int,
+    width: int,
+    density: Optional[float] = 0.3,
+    pattern: str = "random",
+    seed: Optional[int] = 42,
+    component_count: Optional[int] = None,
+    component_size: Optional[Size] = None,
+    component_sizes: Optional[Sequence[Size]] = None,
+    output_directory: Optional[Union[str, Path]] = None,
+) -> Path:
+    """Return the deterministic path used to store one generated dataset image."""
+    height, width = _validate_dimensions(height, width)
+    if not isinstance(pattern, str):
+        raise TypeError("pattern must be a string")
+    if component_size is not None and component_sizes is not None:
+        raise ValueError("Use component_size or component_sizes, not both")
+    pattern = pattern.lower()
+    density = _dataset_density(pattern, density, component_count)
+    component_count = _dataset_component_count(pattern, component_count)
+
+    density_token = (
+        "none"
+        if density is None
+        else re.sub(
+            r"[^A-Za-z0-9_-]",
+            "_",
+            repr(float(density)).replace("-", "m").replace(".", "p"),
+        )
+    )
+    seed_token = "none" if seed is None else re.sub(r"[^A-Za-z0-9_-]", "_", str(seed))
+    count_token = "default" if component_count is None else str(component_count)
+    if component_sizes is None:
+        sizes_token = _size_token(component_size)
+    else:
+        sizes_token = "list-" + "_".join(_size_token(size) for size in component_sizes)
+    sizes_token = re.sub(r"[^A-Za-z0-9_-]", "_", sizes_token)
+    filename = (
+        "{}_h{}_w{}_d{}_seed{}_count{}_size{}.png".format(
+            pattern, height, width, density_token, seed_token, count_token, sizes_token
+        )
+    )
+    directory = (
+        Path(output_directory)
+        if output_directory is not None
+        else DEFAULT_IMAGE_DIRECTORY
+    )
+    return directory / filename
+
+
+def save_image_to_dataset(
+    height: int,
+    width: int,
+    density: float = 0.3,
+    pattern: str = "random",
+    seed: Optional[int] = 42,
+    component_count: Optional[int] = None,
+    component_size: Optional[Size] = None,
+    component_sizes: Optional[Sequence[Size]] = None,
+    output_directory: Optional[Union[str, Path]] = None,
+    overwrite: bool = False,
+) -> Path:
+    """Generate and save one image; reuse a valid saved file unless overwriting."""
+    path = image_dataset_path(
+        height,
+        width,
+        density,
+        pattern,
+        seed,
+        component_count,
+        component_size,
+        component_sizes,
+        output_directory,
+    )
+    if path.exists() and not overwrite:
+        load_image_from_dataset(
+            height,
+            width,
+            density,
+            pattern,
+            seed,
+            component_count,
+            component_size,
+            component_sizes,
+            output_directory,
+        )
+        return path
+
+    image = generate_image(
+        height,
+        width,
+        density=density,
+        pattern=pattern,
+        seed=seed,
+        component_count=component_count,
+        component_size=component_size,
+        component_sizes=component_sizes,
+    )
+    save_binary_image(image, path)
+    return path
+
+
+def load_image_from_dataset(
+    height: int,
+    width: int,
+    density: Optional[float] = 0.3,
+    pattern: str = "random",
+    seed: Optional[int] = 42,
+    component_count: Optional[int] = None,
+    component_size: Optional[Size] = None,
+    component_sizes: Optional[Sequence[Size]] = None,
+    output_directory: Optional[Union[str, Path]] = None,
+) -> np.ndarray:
+    """Load a previously generated image; never generates a missing image."""
+    path = image_dataset_path(
+        height,
+        width,
+        density,
+        pattern,
+        seed,
+        component_count,
+        component_size,
+        component_sizes,
+        output_directory,
+    )
+    if not path.is_file():
+        raise FileNotFoundError(
+            "Saved dataset image not found: {}. Run `python image_generator.py` "
+            "for defaults or call save_image_to_dataset(...) for this case.".format(
+                path
+            )
+        )
+    image = load_binary_image(path)
+    if image.shape != (height, width):
+        raise ValueError(
+            "Saved image {} has shape {}, expected {}".format(
+                path, image.shape, (height, width)
+            )
+        )
+    return image
+
+
+def generate_image_dataset(
+    output_directory: Optional[Union[str, Path]] = None,
+    image_sizes: Optional[Sequence[Tuple[int, int]]] = None,
+    densities: Optional[Sequence[float]] = None,
+    patterns: Optional[Sequence[str]] = None,
+    seeds: Optional[Sequence[int]] = None,
+    component_counts: Optional[Sequence[int]] = None,
+    overwrite: bool = False,
+) -> Sequence[Path]:
+    """Prepare the shared experiment dataset before running algorithms.
+
+    Defaults come from ``complexity.py``. Random images are generated for each
+    density and seed. Structured patterns are saved for their default form and
+    requested component counts. Existing files are checked and reused unless
+    ``overwrite`` is true.
+    """
+    from complexity import (
+        COMPONENT_COUNTS,
+        DENSITIES,
+        IMAGE_SIZES,
+        PATTERNS,
+        RANDOM_SEEDS,
+    )
+
+    image_sizes = IMAGE_SIZES if image_sizes is None else image_sizes
+    densities = DENSITIES if densities is None else densities
+    patterns = PATTERNS if patterns is None else patterns
+    seeds = RANDOM_SEEDS if seeds is None else seeds
+    component_counts = (
+        COMPONENT_COUNTS if component_counts is None else component_counts
+    )
+    if not image_sizes or not patterns or not seeds:
+        raise ValueError("image_sizes, patterns, and seeds must not be empty")
+
+    paths = []
+    seen_paths = set()
+    for pattern in patterns:
+        if pattern == "random":
+            configurations = [(density, None) for density in densities]
+        elif pattern in ("isolated", "isolated_pixels"):
+            configurations = (
+                [(density, None) for density in densities]
+                + [(None, count) for count in component_counts]
+            )
+        elif pattern == "checkerboard":
+            configurations = [(None, None)] + [
+                (None, count) for count in component_counts
+            ]
+        elif pattern == "empty":
+            configurations = [(None, None)]
+        elif pattern == "full":
+            configurations = [(None, None)]
+        else:
+            configurations = [(None, count) for count in component_counts]
+            if not configurations:
+                configurations = [(None, None)]
+
+        for density, component_count in configurations:
+            generation_density = 0.3 if density is None else density
+            for seed in seeds:
+                for height, width in image_sizes:
+                    path = save_image_to_dataset(
+                        height,
+                        width,
+                        density=generation_density,
+                        pattern=pattern,
+                        seed=seed,
+                        component_count=component_count,
+                        output_directory=output_directory,
+                        overwrite=overwrite,
+                    )
+                    if path not in seen_paths:
+                        paths.append(path)
+                        seen_paths.add(path)
+    return paths
+
+
 def display_binary_image(image: np.ndarray, title: str = "Binary image") -> None:
     """Display a binary image using black for background and white for foreground."""
     array = _as_binary_image(image)
@@ -381,3 +630,12 @@ def display_comparison(
         axis.axis("off")
     figure.tight_layout()
     plt.show()
+
+
+if __name__ == "__main__":
+    dataset_paths = generate_image_dataset()
+    print(
+        "Prepared {} input images in {}".format(
+            len(dataset_paths), DEFAULT_IMAGE_DIRECTORY
+        )
+    )
