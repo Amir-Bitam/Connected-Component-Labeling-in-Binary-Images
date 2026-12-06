@@ -10,21 +10,38 @@ from complexity import (
 )
 from image_generator import load_image_from_dataset
 from validator import validate
-
+import numpy as np
 
 def dfs_iterative(image, connectivity=4):
-    """Return ``(labels, count)`` using an explicit DFS stack.
+    if connectivity == 4:
+        offsets = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+    elif connectivity == 8:
+        offsets = [(-1, 0), (1, 0), (0, -1), (0, 1),
+                   (-1, -1), (-1, 1), (1, -1), (1, 1)]
+    else:
+        raise ValueError("connectivity must be 4 or 8")
 
-    TODO for Pair 1:
-    - Allocate an int32 label matrix without changing ``image``.
-    - Scan every pixel and start a component when an unlabeled foreground
-      pixel is found.
-    - Use an explicit stack and assign labels when pixels are discovered.
-    - Explore the correct 4- or 8-neighbors and count components from 1.
-    - Test both connectivity modes, including boundaries and empty images.
-    - Document theoretical time/space complexity and the chosen data structures.
-    """
-    raise NotImplementedError("To be implemented by Pair 1")
+    height, width = image.shape
+    labels = np.zeros((height, width), dtype=np.int32)
+    count = 0
+
+    for r in range(height):
+        for c in range(width):
+            if image[r, c] == 1 and labels[r, c] == 0:
+                count += 1
+                labels[r, c] = count
+                stack = [(r, c)]
+                while stack:
+                    cr, cc = stack.pop()
+                    for dr, dc in offsets:
+                        nr, nc = cr + dr, cc + dc
+                        if (0 <= nr < height and 0 <= nc < width
+                                and image[nr, nc] == 1 and labels[nr, nc] == 0):
+                            labels[nr, nc] = count
+                            stack.append((nr, nc))
+    return labels, count
+
+
 
 
 def dfs_iterative_optimized(image, connectivity=4):
