@@ -1,0 +1,191 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\graphicspath{{../results/dfs_recursive/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+\title{\Huge Parcours en profondeur récursif (DFS)}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.2em}
+
+\section{Principe et contrat}
+
+Le parcours en profondeur (DFS, \textit{Depth-First Search}) explore
+récursivement les pixels voisins d'un pixel de premier plan. Une image binaire
+est parcourue de haut en bas et de gauche à droite. Lorsqu'un pixel de valeur
+1 n'a pas encore reçu d'étiquette, une nouvelle composante est découverte et
+un nouvel identifiant lui est attribué.
+
+Les deux versions étudiées sont définies dans le fichier
+\texttt{dfs\_recursive.py}. Elles acceptent une image NumPy bidimensionnelle
+\texttt{uint8}, contenant 0 (fond) et 1 (premier plan), ainsi qu'une
+connectivité égale à 4 ou 8. Elles retournent une matrice d'étiquettes
+\texttt{int32} et le nombre de composantes. Le fond conserve l'étiquette 0;
+les composantes sont numérotées consécutivement à partir de 1. L'image
+d'entrée n'est pas modifiée.
+
+En 4-connexité, seuls les voisins partageant un côté sont explorés. En
+8-connexité, les quatre voisins diagonaux sont ajoutés. Ainsi, deux pixels
+diagonalement adjacents sont deux composantes en 4-connexité, mais une seule
+en 8-connexité.
+
+\section{Implémentations}
+
+\subsection{Version de base}
+
+La matrice d'étiquettes est initialisée à zéro. Le parcours de l'image
+détecte chaque pixel de premier plan encore non étiqueté; le compteur est
+alors incrémenté et le sous-parcours récursif commence à cette position.
+L'auxiliaire \texttt{\_dfs\_visit} s'arrête pour une position hors image, un
+pixel de fond ou un pixel déjà visité. Dans le cas contraire, il écrit
+l'étiquette avant d'appeler récursivement ses voisins. Cette affectation
+préalable empêche les cycles entre pixels voisins et évite de développer
+plusieurs fois un même pixel.
+
+\subsection{Version optimisée}
+
+La seconde version conserve le même parcours récursif, mais ajoute une bordure
+d'un pixel de fond autour d'une copie de l'image. L'image complétée et la
+matrice d'étiquettes sont aplaties; les voisins sont atteints par des décalages
+d'indices fixes. La bordure garantit que les accès voisins aux bords de
+l'image rencontrent le fond, ce qui supprime les vérifications répétées des
+limites ligne-colonne dans chaque appel récursif. À la fin, seule la partie
+intérieure de la matrice d'étiquettes est retournée.
+
+Cette optimisation réduit du travail d'adressage, mais introduit des
+allocations supplémentaires pour l'image et les étiquettes complétées. Elle
+reste récursive : elle ne supprime donc ni la profondeur de pile ni la limite
+de récursion de Python.
+
+\section{Complexité théorique}
+
+Pour une image de hauteur \(H\), de largeur \(W\) et de \(N=H\times W\)
+pixels, chaque pixel est examiné par le parcours externe et chaque pixel de
+premier plan est développé au plus une fois. Le nombre de voisins par pixel
+est borné (quatre ou huit); les deux versions ont donc un temps
+\(O(HW)\).
+
+La matrice d'étiquettes requiert \(O(HW)\) mémoire. La pile récursive peut
+contenir jusqu'à \(O(HW)\) appels dans le pire cas, lorsque la visite suit une
+grande composante. La version optimisée conserve cette même borne et ajoute
+\(O(HW)\) mémoire pour les tableaux complétés et la copie retournée; elle a
+donc un facteur mémoire constant plus élevé. Ces bornes asymptotiques ne
+garantissent pas que les deux implémentations ont le même temps ou le même
+pic mémoire en pratique.
+
+\section{Protocole expérimental}
+
+Les expériences sont lancées indépendamment avec \texttt{python
+dfs\_recursive.py}. Les images sont préalablement enregistrées dans
+\texttt{images/}, puis chargées avant les mesures. La génération, le
+chargement, la validation et la création des graphiques ne sont pas inclus
+dans le temps mesuré. Le précontrôle vérifie les sorties avec le validateur
+BFS indépendant et vérifie que l'image n'a pas été modifiée.
+
+Le jeu d'expériences configuré utilise les tailles \(32\times32\),
+\(64\times64\) et \(128\times128\), les densités cibles 0,2 et 0,7, la graine
+42, les motifs aléatoires, pixels isolés et grandes régions, les nombres de
+composantes structurées 1 et 8, et les deux connectivités. Chaque combinaison
+est répétée cinq fois. La taille d'entrée des graphiques est \(H\times W\).
+Le temps est mesuré avec \texttt{time.perf\_counter}; le pic mémoire suivi
+par \texttt{tracemalloc} est mesuré séparément. Ce dernier mesure les
+allocations Python suivies, et non nécessairement toute la mémoire du
+processus.
+
+\textbf{Environnement :} Windows 10 (version 10.0.19045), processeur Intel
+Core i7-6600U à 2,60 GHz, 7,9 Gio de mémoire vive; Python 3.9.13, NumPy
+2.0.2 et Matplotlib 3.9.4.
+
+\section{Résultats et discussion}
+
+Le tableau~\ref{tab:mesures} présente un cas où les quatre courbes ont terminé
+leurs mesures : image aléatoire, densité cible 0,2 et graine 42. Les densités
+réelles des images étaient 0,2178, 0,2061 et 0,2014 pour respectivement 1024,
+4096 et 16384 pixels. Les valeurs sont les moyennes des cinq répétitions.
+Les temps sont en millisecondes; la mémoire est le pic tracé moyen en
+kibioctets (Kio).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Temps moyen et pic mémoire moyen pour les images aléatoires de densité cible 0,2.}
+\label{tab:mesures}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{r r r r r r r r r}
+\toprule
+Pixels &
+\multicolumn{4}{c}{Temps (ms)} &
+\multicolumn{4}{c}{Mémoire (Kio)} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+\(H\times W\) &
+Base 4 & Opt. 4 & Base 8 & Opt. 8 &
+Base 4 & Opt. 4 & Base 8 & Opt. 8 \\
+\midrule
+1024  & 1,034 & 0,641 & 1,373 & 1,425 & 5,23  & 10,74  & 5,30  & 10,89 \\
+4096  & 4,822 & 3,089 & 7,395 & 8,413 & 16,81 & 38,52  & 17,63 & 38,61 \\
+16384 & 23,913 & 13,563 & 24,779 & 22,818 & 64,96 & 147,77 & 65,17 & 147,86 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{dfs_recursive_random_density_0-2_components_unspecified_seed_42_time.png}
+\caption{Comparaison des temps pour les deux versions et les deux connectivités; les entrées proviennent des mesures du projet.}
+\label{fig:temps}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{dfs_recursive_random_density_0-2_components_unspecified_seed_42_memory.png}
+\caption{Comparaison des pics de mémoire tracée pour le même cas expérimental.}
+\label{fig:memoire}
+\end{figure}
+
+Sur cet échantillon, la version optimisée en 4-connexité est plus rapide
+pour les trois tailles : le temps moyen diminue d'environ 38\,\%, 36\,\% et
+43\,\%. En 8-connexité, elle est environ 4\,\% plus lente à 1024 pixels et
+14\,\% plus lente à 4096 pixels, puis environ 8\,\% plus rapide à 16384
+pixels. Le gain de temps n'est donc pas uniforme; il dépend de la
+connectivité et de la taille mesurée. En revanche, le pic mémoire de la
+version optimisée est ici environ 2,0 à 2,3 fois plus élevé, ce qui est
+cohérent avec ses tableaux complétés supplémentaires.
+
+La limite de récursion est également visible dans les mesures complètes. Pour
+les images aléatoires de densité cible 0,7 et les grandes régions demandant
+une seule composante, les deux versions et les deux connectivités ont échoué
+avec \texttt{RecursionError} à 4096 et 16384 pixels, lors des cinq répétitions
+de chaque taille. En tout, le jeu par défaut comporte, pour chaque métrique,
+480 essais réussis et 120 essais échoués. Les échecs sont enregistrés dans
+les CSV avec leur exception; ils ne sont ni remplacés par zéro ni masqués en
+augmentant la limite de récursion. La bordure accélère certains accès, mais
+ne résout pas cette limite.
+
+Ces conclusions décrivent le jeu testé, une seule graine et cette machine.
+Elles ne démontrent pas un avantage universel. Pour une conclusion plus
+générale, il faudrait notamment varier davantage les graines et les images,
+puis analyser séparément les motifs et les connectivités.
+
+\section{Conclusion}
+
+Les deux implémentations produisent des étiquettes vérifiées par le parcours
+BFS indépendant lorsqu'elles terminent. L'optimisation par bordure et indices
+aplatis a réduit le temps mesuré en 4-connexité sur le cas aléatoire présenté,
+mais elle a augmenté le pic mémoire et n'a pas donné de gain constant en
+8-connexité. Les échecs sur les composantes volumineuses rappellent que la
+récursion est une limite pratique propre à cette approche; ils font partie
+des résultats à rapporter, et non d'une erreur à dissimuler.
+
+\end{document}
