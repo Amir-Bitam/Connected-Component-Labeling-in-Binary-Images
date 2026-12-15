@@ -10,6 +10,7 @@ from complexity import (
 )
 from image_generator import load_image_from_dataset
 from validator import validate
+from array import array
 import numpy as np
 
 def dfs_iterative(image, connectivity=4):
@@ -45,14 +46,66 @@ def dfs_iterative(image, connectivity=4):
 
 
 def dfs_iterative_optimized(image, connectivity=4):
-    """Return ``(labels, count)`` using Pair 1's optimized iterative DFS.
+    """Return ``(labels, count)`` using an optimized iterative DFS.
 
-    TODO for Pair 1:
-    - Investigate candidate optimizations and explain their trade-offs.
-    - Implement the selected optimization while preserving the same interface.
-    - Validate the result and compare it with ``dfs_iterative``.
+    Optimizations compared with ``dfs_iterative``:
+    1. The image is padded with a 1-pixel background border, so no bounds
+       test is needed in the inner loop.
+    2. The padded image is flattened to 1D; a pixel is one integer index and
+       a neighbor is ``index + offset`` (no (row, col) tuples are allocated).
+    3. A single ``bytearray`` ``free`` replaces the two checks
+       ``image == 1 and labels == 0``: 1 means "foreground, not yet visited".
+       Visiting a pixel sets it to 0, so one lookup decides everything.
+    4. Pixels are marked when pushed, so none is pushed twice.
+    5. The scan uses ``bytearray.find`` (C speed) to jump to the next
+       unvisited foreground pixel instead of testing every pixel in Python.
+    6. Pure-Python scalar access to NumPy arrays is slow, so the labels are
+       written to an ``array('i')`` and converted to NumPy once at the end.
     """
-    raise NotImplementedError("To be implemented by Pair 1")
+    if connectivity not in (4, 8):
+        raise ValueError("connectivity must be 4 or 8")
+
+    image = np.asarray(image)
+    height, width = image.shape
+    padded_width = width + 2
+
+    padded = np.zeros((height + 2, padded_width), dtype=np.uint8)
+    padded[1:height + 1, 1:width + 1] = image
+    free = bytearray(padded.tobytes())          # 1 = unvisited foreground
+    labels_flat = array("i", bytes(4 * len(free)))
+
+    w = padded_width
+    if connectivity == 4:
+        offsets = (-w, -1, 1, w)
+    else:
+        offsets = (-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1)
+
+    count = 0
+    find = free.find
+    pos = find(1)
+    while pos != -1:
+        count += 1
+        free[pos] = 0
+        labels_flat[pos] = count
+        stack = [pos]
+        pop = stack.pop
+        push = stack.append
+        while stack:
+            current = pop()
+            for offset in offsets:
+                neighbor = current + offset
+                if free[neighbor]:
+                    free[neighbor] = 0
+                    labels_flat[neighbor] = count
+                    push(neighbor)
+        pos = find(1, pos + 1)
+
+    labels = (
+        np.frombuffer(labels_flat, dtype=np.int32)
+        .reshape(height + 2, padded_width)[1:height + 1, 1:width + 1]
+        .copy()
+    )
+    return labels, count
 
 
 def _run_experiments(show_graphs=False):
