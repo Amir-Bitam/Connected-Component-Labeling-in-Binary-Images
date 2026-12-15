@@ -1,9 +1,9 @@
 algorithm,input_size,repetition,value,status,error
-Baseline (4-connectivity),1024,1,0.0020419999999958804,success,
-Baseline (4-connectivity),1024,2,0.001014900000001262,success,
-Baseline (4-connectivity),1024,3,0.0008733000000020752,success,
-Baseline (4-connectivity),1024,4,0.0008635999999953015,success,
-Baseline (4-connectivity),1024,5,0.0009920000000036566,success,
+Baseline (4-connectivity),1024,1,0.0011805000000002508,success,
+Baseline (4-connectivity),1024,2,0.0009288999999981229,success,
+Baseline (4-connectivity),1024,3,0.0008479999999977395,success,
+Baseline (4-connectivity),1024,4,0.0008222000000017715,success,
+Baseline (4-connectivity),1024,5,0.0007914000000006638,success,
 Baseline (4-connectivity),4096,1,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Baseline (4-connectivity),4096,2,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Baseline (4-connectivity),4096,3,,failed,RecursionError: maximum recursion depth exceeded in comparison
@@ -14,11 +14,11 @@ Baseline (4-connectivity),16384,2,,failed,RecursionError: maximum recursion dept
 Baseline (4-connectivity),16384,3,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Baseline (4-connectivity),16384,4,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Baseline (4-connectivity),16384,5,,failed,RecursionError: maximum recursion depth exceeded in comparison
-Optimized (4-connectivity),1024,1,0.0019005999999990308,success,
-Optimized (4-connectivity),1024,2,0.0017617000000029748,success,
-Optimized (4-connectivity),1024,3,0.002475400000001571,success,
-Optimized (4-connectivity),1024,4,0.0020833000000024526,success,
-Optimized (4-connectivity),1024,5,0.002692100000004416,success,
+Optimized (4-connectivity),1024,1,0.0005526000000024567,success,
+Optimized (4-connectivity),1024,2,0.0005309999999987269,success,
+Optimized (4-connectivity),1024,3,0.0005337000000018577,success,
+Optimized (4-connectivity),1024,4,0.0005320000000033076,success,
+Optimized (4-connectivity),1024,5,0.0005275000000004582,success,
 Optimized (4-connectivity),4096,1,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Optimized (4-connectivity),4096,2,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Optimized (4-connectivity),4096,3,,failed,RecursionError: maximum recursion depth exceeded in comparison
@@ -29,11 +29,11 @@ Optimized (4-connectivity),16384,2,,failed,RecursionError: maximum recursion dep
 Optimized (4-connectivity),16384,3,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Optimized (4-connectivity),16384,4,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Optimized (4-connectivity),16384,5,,failed,RecursionError: maximum recursion depth exceeded in comparison
-Baseline (8-connectivity),1024,1,0.0021307999999962135,success,
-Baseline (8-connectivity),1024,2,0.0031193999999956645,success,
-Baseline (8-connectivity),1024,3,0.0018446999999994773,success,
-Baseline (8-connectivity),1024,4,0.0027690000000006876,success,
-Baseline (8-connectivity),1024,5,0.0060702999999975304,success,
+Baseline (8-connectivity),1024,1,0.0017058999999974844,success,
+Baseline (8-connectivity),1024,2,0.0014871999999996888,success,
+Baseline (8-connectivity),1024,3,0.0013490000000011548,success,
+Baseline (8-connectivity),1024,4,0.0013245999999966784,success,
+Baseline (8-connectivity),1024,5,0.0013237999999979877,success,
 Baseline (8-connectivity),4096,1,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Baseline (8-connectivity),4096,2,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Baseline (8-connectivity),4096,3,,failed,RecursionError: maximum recursion depth exceeded in comparison
@@ -44,11 +44,11 @@ Baseline (8-connectivity),16384,2,,failed,RecursionError: maximum recursion dept
 Baseline (8-connectivity),16384,3,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Baseline (8-connectivity),16384,4,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Baseline (8-connectivity),16384,5,,failed,RecursionError: maximum recursion depth exceeded in comparison
-Optimized (8-connectivity),1024,1,0.0025890000000003965,success,
-Optimized (8-connectivity),1024,2,0.003873300000002189,success,
-Optimized (8-connectivity),1024,3,0.0027285999999975274,success,
-Optimized (8-connectivity),1024,4,0.002842499999999859,success,
-Optimized (8-connectivity),1024,5,0.0028365000000007967,success,
+Optimized (8-connectivity),1024,1,0.000856899999998717,success,
+Optimized (8-connectivity),1024,2,0.0009063000000004706,success,
+Optimized (8-connectivity),1024,3,0.0008367000000006897,success,
+Optimized (8-connectivity),1024,4,0.000837600000000549,success,
+Optimized (8-connectivity),1024,5,0.0008362999999995679,success,
 Optimized (8-connectivity),4096,1,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Optimized (8-connectivity),4096,2,,failed,RecursionError: maximum recursion depth exceeded in comparison
 Optimized (8-connectivity),4096,3,,failed,RecursionError: maximum recursion depth exceeded in comparison

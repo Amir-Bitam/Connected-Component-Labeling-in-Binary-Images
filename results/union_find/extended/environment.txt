@@ -1,0 +1,7 @@
+OS: Windows-10-10.0.19045-SP0
+CPU: Intel64 Family 6 Model 78 Stepping 3, GenuineIntel
+Python: 3.9.13
+NumPy: 2.0.2
+Matplotlib: 3.9.4
+Répétitions: 10
+Graine: 42

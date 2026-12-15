@@ -1,5 +1,5 @@
 algorithm,input_size,repetition,value,status,error
-Baseline (4-connectivity),1024,1,160280.0,success,
+Baseline (4-connectivity),1024,1,159752.0,success,
 Baseline (4-connectivity),1024,2,59960.0,success,
 Baseline (4-connectivity),1024,3,59960.0,success,
 Baseline (4-connectivity),1024,4,59960.0,success,

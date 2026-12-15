@@ -1,0 +1,213 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=1.7cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+
+\graphicspath{{../results/union_find/extended/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\title{CCL par Union-Find : section du rapport\\(version courte)}
+\author{Hichem}
+\date{13 décembre 2026}
+
+\begin{document}
+\maketitle
+\vspace{-1.4em}
+
+\section{Principe}
+
+Deux passes sur une structure Union-Find : \texttt{Find} donne le représentant
+d'un ensemble de labels, \texttt{Union} fusionne deux ensembles. L'algorithme
+renvoie la matrice \(L\) (fond à 0) et le nombre de composantes.
+
+\begin{enumerate}
+  \item \textbf{Première passe (balayage ligne par ligne).} Chaque pixel objet
+  examine ses voisins déjà traités : Ouest et Nord en 4-connexité; Ouest,
+  Nord-Ouest, Nord et Nord-Est en 8-connexité. Sans voisin étiqueté, il reçoit
+  un nouveau label provisoire. Sinon, il reprend le label d'un voisin et les
+  labels différents sont fusionnés par \texttt{Union}.
+  \item \textbf{Seconde passe.} Chaque label provisoire est remplacé par le
+  numéro consécutif de son représentant. Le nombre de représentants distincts
+  est le nombre de composantes.
+\end{enumerate}
+
+\section{Structures de données}
+
+\begin{center}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.4cm}
+                >{\raggedright\arraybackslash}p{5.3cm}
+                >{\raggedright\arraybackslash}p{5.3cm}}
+\toprule
+Élément & Baseline & Version optimisée \\
+\midrule
+Image d'entrée (non modifiée) &
+Tableau NumPy \texttt{uint8} &
+Copie avec bordure de zéros \\
+Pixels visités &
+Aucune matrice : le balayage et \(L\) suffisent &
+Idem; seuls les pixels objet sont parcourus \\
+Labels &
+Matrice \texttt{int32} &
+Liste à un seul indice, convertie en \texttt{int32} à la fin \\
+Composantes &
+Listes \texttt{parent} et \texttt{size}, dictionnaire \texttt{final\_id} &
+Liste \texttt{parent} et table de correspondance \texttt{lut} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Complexité théorique}
+
+Soit \(N=H\times W\) et \(K\leq N\) le nombre de labels provisoires. Le coût
+total est \(N\) fois le coût d'un \texttt{Find}, plus celui des \texttt{Union}.
+
+\begin{center}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{6cm}
+                >{\centering\arraybackslash}p{2.1cm}
+                >{\centering\arraybackslash}p{4.2cm}
+                >{\centering\arraybackslash}p{2cm}}
+\toprule
+Version & Meilleur cas & Pire cas (borne supérieure) & Espace \\
+\midrule
+Baseline & \(\Theta(N)\) & \(O(NK)\), donc \(O(N^2)\) & \(\Theta(N)\) \\
+Optimisée (path halving + plus petit indice) &
+\(\Theta(N)\) & \(O(N\log N)\) amorti & \(\Theta(N)\) \\
+Variante path compression + union par taille &
+\(\Theta(N)\) & \(O(N\alpha(N))\) & \(\Theta(N)\) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Sans heuristique, un \texttt{Find} peut coûter \(O(K)\) (arbres en chaîne).
+Le path halving avec rattachement par indice donne un coût amorti
+logarithmique. La borne \(O(N\alpha(N))\), où \(\alpha\) est l'inverse de la
+fonction d'Ackermann, est celle de la combinaison path compression + union
+par taille : elle s'applique à notre variante d'ablation, pas à la version
+optimisée. L'espace est \(\Theta(N)\) : matrice de labels, tableau \texttt{parent}
+et table finale.
+
+\section{Optimisations}
+
+\begin{itemize}
+  \item Bordure de zéros, indice plat, pixels objet seuls
+  (\texttt{np.flatnonzero}) : plus de tests de bords, moins de pixels parcourus.
+  \item Voisins réduits en 8-connexité : si le voisin Nord est étiqueté, aucune
+  union; sinon, au plus une.
+  \item Path halving et plus petit indice comme racine : arbres courts,
+  \texttt{parent[l] <= l}, équivalences résolues en un balayage, puis table de
+  correspondance vectorisée (LUT).
+  \item Variantes d'ablation de la baseline : path compression et union par
+  taille, activées séparément.
+\end{itemize}
+
+\section{Protocole et résultats}
+
+\textbf{Protocole.} Validateur commun par BFS indépendant (350 exécutions
+validées), graine 42, échauffement puis dix répétitions (moyenne \(\pm\)
+écart-type); si l'échauffement d'un cas dépasse deux secondes, le script
+limite ce cas à trois répétitions. Le temps est mesuré avec
+\texttt{time.perf\_counter}; la mémoire est mesurée séparément avec
+\texttt{tracemalloc}. Le jeu étendu couvre les tailles 32, 64, 128 et 256
+carrés, les densités de 0,1 à 0,9, les motifs aléatoires, pixels isolés,
+grandes régions, formes géométriques, chemins, damier, vide, plein et peigne,
+ainsi que 1, 4, 16 et 64 composantes et les deux connectivités. Toutes les
+séries ont été exécutées séquentiellement sur la même machine.
+
+\textbf{Environnement.} Windows 10 (version 10.0.19045), Intel Core
+i7-6600U à 2,60 GHz, 7,9 Gio de mémoire vive, Python 3.9.13, NumPy 2.0.2 et
+Matplotlib 3.9.4. Les images du jeu étendu sont produites avec la graine fixe
+42 avant les mesures; le runner standard de Pair 3 charge les images partagées
+depuis \texttt{images/}.
+
+\textbf{Résultats selon la taille.} Le tableau suivant montre le cas de
+référence du balayage en taille : images aléatoires \(256\times256\), densité
+cible 0,5, graine 42. Les temps sont des moyennes \(\pm\) écarts-types en
+millisecondes; la mémoire est le pic tracé en Mio.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Mesures à \(256\times256\), image aléatoire de densité cible 0,5.}
+\label{tab:union-size}
+\begin{tabular}{lrr}
+\toprule
+Mesure & Baseline & Optimisée \\
+\midrule
+Temps, 4-connexité &
+\(92{,}34 \pm 7{,}30\) ms & \(15{,}28 \pm 5{,}43\) ms \\
+Temps, 8-connexité &
+\(1491{,}04 \pm 603{,}20\) ms & \(15{,}82 \pm 1{,}65\) ms \\
+Pic mémoire, 4-connexité & \(0{,}96\) Mio & \(2{,}77\) Mio \\
+Pic mémoire, 8-connexité & \(0{,}34\) Mio & \(2{,}36\) Mio \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{size_time.png}
+\caption{Temps selon la taille de l'image (échelles logarithmiques).}
+\label{fig:union-size}
+\end{figure}
+
+Quand le nombre de pixels est multiplié par quatre, le temps de la version
+optimisée augmente d'environ 3,4 à 4,1 fois entre \(128\times128\) et
+\(256\times256\). Pour la baseline, la hausse est d'environ 4 fois en
+4-connexité et 17 fois en 8-connexité, avec une forte dispersion sur le plus
+grand cas en 8-connexité.
+
+\textbf{Densité et motifs.} En 4-connexité, à \(256\times256\), le temps
+baseline varie de 57,8 ms à densité 0,1 à 4,37 s à densité 0,7; la version
+optimisée reste entre 12,8 et 23,0 ms sur ces cas. À densité 0,7, l'échauffement
+de la baseline dépassant deux secondes, trois répétitions sont utilisées.
+En 8-connexité, la baseline prend 1,35 s sur le motif aléatoire de densité 0,5,
+contre 17,5 ms pour l'optimisée. Pour ce même motif, le pic tracé est
+respectivement de 0,34 Mio et 2,36 Mio.
+
+\textbf{Composantes et ablation.} Lorsque le nombre demandé de grandes régions
+varie de 1 à 64, le temps reste ici proche de 63--72 ms pour la baseline et
+6,4--7,9 ms pour l'optimisée en 4-connexité. Sur l'image aléatoire de densité
+0,5 en 8-connexité, l'ablation réduit le temps baseline de 1,53 s à 0,163 s
+avec path compression, 0,171 s avec union par taille, et 0,165 s avec les deux
+heuristiques. La version optimisée complète mesure 19,0 ms.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{ablation_time.png}
+\caption{Ablation des optimisations selon le motif, à \(256\times256\).}
+\label{fig:union-ablation}
+\end{figure}
+
+\section{Discussion et limites}
+
+\begin{itemize}
+  \item \textbf{4 contre 8-connexité.} La 8-connexité fusionne davantage
+  (244 composantes contre 4\,636 en 4-connexité sur l'image aléatoire) : à
+  \(256\times256\), la baseline en 8-connexité est environ 16 fois plus lente
+  (1\,491 contre 92 ms), tandis que l'optimisée reste proche (15,8 contre
+  15,3 ms).
+  \item \textbf{Heuristiques.} Sur l'image aléatoire en 8-connexité, elles
+  réduisent le temps baseline d'environ 9 fois (1,53 s contre 0,16--0,17 s).
+  Sur l'image pleine, leur coût ne donne pas de gain mesurable (0,387 s pour
+  la baseline contre 0,388--0,406 s avec les variantes).
+  \item \textbf{Version optimisée.} Sur les cas comparés dans les études de
+  taille, densité, motifs et nombre de composantes, elle est environ 3,8 à
+  194 fois plus rapide. Son pic mémoire atteint environ 13,5 fois celui de la
+  baseline; elle peut donc être moins adaptée si la mémoire est la contrainte
+  principale.
+  \item \textbf{Limites.} Boucle en Python pur et images jusqu'à
+  \(256\times256\). La dispersion de la baseline en 8-connexité atteint un
+  écart-type de 0,60 s sur le plus grand cas. À 16\,384 pixels en
+  8-connexité, l'optimisée a un écart-type de 2,36 ms pour un temps moyen de
+  4,66 ms (Figure~1).
+\end{itemize}
+
+\end{document}

@@ -102,7 +102,9 @@ est répétée cinq fois. La taille d'entrée des graphiques est \(H\times W\).
 Le temps est mesuré avec \texttt{time.perf\_counter}; le pic mémoire suivi
 par \texttt{tracemalloc} est mesuré séparément. Ce dernier mesure les
 allocations Python suivies, et non nécessairement toute la mémoire du
-processus.
+processus. Les cinq séries (comparaison commune et trois runners de paire,
+plus l'étude étendue Union-Find) ont été exécutées séquentiellement sur la
+même machine.
 
 \textbf{Environnement :} Windows 10 (version 10.0.19045), processeur Intel
 Core i7-6600U à 2,60 GHz, 7,9 Gio de mémoire vive; Python 3.9.13, NumPy
@@ -110,12 +112,11 @@ Core i7-6600U à 2,60 GHz, 7,9 Gio de mémoire vive; Python 3.9.13, NumPy
 
 \section{Résultats et discussion}
 
-Le tableau~\ref{tab:mesures} présente un cas où les quatre courbes ont terminé
-leurs mesures : image aléatoire, densité cible 0,2 et graine 42. Les densités
-réelles des images étaient 0,2178, 0,2061 et 0,2014 pour respectivement 1024,
-4096 et 16384 pixels. Les valeurs sont les moyennes des cinq répétitions.
-Les temps sont en millisecondes; la mémoire est le pic tracé moyen en
-kibioctets (Kio).
+Le tableau~\ref{tab:mesures} présente le cas des images aléatoires de densité
+cible 0,2 et de graine 42. Les densités réelles étaient 0,2178, 0,2061 et
+0,2014 pour respectivement 1024, 4096 et 16384 pixels. Les valeurs sont les
+moyennes des cinq répétitions du runner Pair 2. Les temps sont en
+millisecondes; la mémoire est le pic tracé moyen en kibioctets (Kio).
 
 \begin{table}[htbp]
 \centering
@@ -133,9 +134,9 @@ Pixels &
 Base 4 & Opt. 4 & Base 8 & Opt. 8 &
 Base 4 & Opt. 4 & Base 8 & Opt. 8 \\
 \midrule
-1024  & 1,034 & 0,641 & 1,373 & 1,425 & 5,23  & 10,74  & 5,30  & 10,89 \\
-4096  & 4,822 & 3,089 & 7,395 & 8,413 & 16,81 & 38,52  & 17,63 & 38,61 \\
-16384 & 23,913 & 13,563 & 24,779 & 22,818 & 64,96 & 147,77 & 65,17 & 147,86 \\
+1024  & 2,518 & 0,590 & 1,713 & 0,739 & 5,23  & 10,74  & 5,30  & 10,91 \\
+4096  & 11,272 & 2,081 & 4,929 & 2,870 & 16,81 & 38,52  & 17,63 & 38,61 \\
+16384 & 23,484 & 10,221 & 22,563 & 32,779 & 64,96 & 147,77 & 65,17 & 147,86 \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -155,23 +156,23 @@ Base 4 & Opt. 4 & Base 8 & Opt. 8 \\
 \end{figure}
 
 Sur cet échantillon, la version optimisée en 4-connexité est plus rapide
-pour les trois tailles : le temps moyen diminue d'environ 38\,\%, 36\,\% et
-43\,\%. En 8-connexité, elle est environ 4\,\% plus lente à 1024 pixels et
-14\,\% plus lente à 4096 pixels, puis environ 8\,\% plus rapide à 16384
-pixels. Le gain de temps n'est donc pas uniforme; il dépend de la
-connectivité et de la taille mesurée. En revanche, le pic mémoire de la
-version optimisée est ici environ 2,0 à 2,3 fois plus élevé, ce qui est
-cohérent avec ses tableaux complétés supplémentaires.
+pour les trois tailles : le temps moyen diminue d'environ 77\,\%, 82\,\% et
+56\,\%. En 8-connexité, elle diminue le temps d'environ 57\,\% à 1024 pixels
+et 42\,\% à 4096 pixels, mais elle est environ 45\,\% plus lente à 16384
+pixels. Le gain n'est donc pas uniforme; il dépend de la connectivité et de
+la taille mesurée. Pour les deux connectivités, le pic mémoire de la version
+optimisée est environ 2,0 à 2,3 fois plus élevé, cohérent avec ses tableaux
+complétés supplémentaires.
 
-La limite de récursion est également visible dans les mesures complètes. Pour
-les images aléatoires de densité cible 0,7 et les grandes régions demandant
-une seule composante, les deux versions et les deux connectivités ont échoué
-avec \texttt{RecursionError} à 4096 et 16384 pixels, lors des cinq répétitions
-de chaque taille. En tout, le jeu par défaut comporte, pour chaque métrique,
-480 essais réussis et 120 essais échoués. Les échecs sont enregistrés dans
-les CSV avec leur exception; ils ne sont ni remplacés par zéro ni masqués en
-augmentant la limite de récursion. La bordure accélère certains accès, mais
-ne résout pas cette limite.
+La limite de récursion est visible dans les mesures complètes. Pour les images
+aléatoires de densité cible 0,7 et les grandes régions demandant une seule
+composante, les deux versions et les deux connectivités ont échoué avec
+\texttt{RecursionError} à 4096 et 16384 pixels, lors des cinq répétitions de
+chaque taille. Pour chaque métrique, le jeu comporte 480 essais réussis et
+120 essais échoués. Les échecs sont consignés dans les CSV avec leur
+exception; ils ne sont ni remplacés par zéro ni masqués en augmentant la
+limite de récursion. La bordure accélère certains accès, mais ne résout pas
+cette limite.
 
 Ces conclusions décrivent le jeu testé, une seule graine et cette machine.
 Elles ne démontrent pas un avantage universel. Pour une conclusion plus
