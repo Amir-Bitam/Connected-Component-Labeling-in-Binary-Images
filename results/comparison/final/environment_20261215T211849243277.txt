@@ -1,0 +1,13 @@
+Run ID: 20261215T211849243277
+OS: Windows-10-10.0.19045-SP0
+Processor: Intel(R) Core(TM) i7-6600U CPU @ 2.60GHz
+Logical CPUs: 4
+Physical memory: 8464732160 bytes (7.88 GiB)
+Python: 3.9.13 (tags/v3.9.13:6de2ca5, May 17 2022, 16:36:42) [MSC v.1929 64 bit (AMD64)]
+NumPy: 2.0.2
+Matplotlib: 3.9.4
+Seeds: 42
+Repetitions per algorithm and configuration: 5
+Connectivity: 4 and 8
+Timing: time.perf_counter; input loading and validation excluded
+Memory: tracemalloc peak bytes; measured separately from timing

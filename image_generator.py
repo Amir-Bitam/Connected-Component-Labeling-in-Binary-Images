@@ -604,6 +604,8 @@ def display_comparison(
     labels: np.ndarray,
     image_title: str = "Binary image",
     labels_title: str = "Connected components",
+    axes=None,
+    show: bool = True,
 ) -> None:
     """Display an input image and its labeled result side by side."""
     binary = _as_binary_image(image)
@@ -614,7 +616,12 @@ def display_comparison(
         raise ValueError("labels must contain non-negative integers")
     component_count = int(label_array.max())
     color_map = plt.get_cmap("nipy_spectral", max(component_count, 1))
-    figure, axes = plt.subplots(1, 2)
+    if axes is None:
+        figure, axes = plt.subplots(1, 2)
+    else:
+        if len(axes) != 2:
+            raise ValueError("axes must contain two Matplotlib axes")
+        figure = axes[0].figure
     axes[0].imshow(binary, cmap="gray", vmin=0, vmax=1)
     axes[0].set_title(image_title)
     axes[1].imshow(
@@ -629,7 +636,8 @@ def display_comparison(
     for axis in axes:
         axis.axis("off")
     figure.tight_layout()
-    plt.show()
+    if show:
+        plt.show()
 
 
 if __name__ == "__main__":

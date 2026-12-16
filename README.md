@@ -18,7 +18,7 @@ their input image.
 | `dfs_iterative.py` | Pair 1: iterative DFS and optimized version |
 | `dfs_recursive.py` | Pair 2: recursive DFS and optimized version |
 | `union_find.py` | Pair 3: Union-Find and optimized version |
-| `results/` | Automatically created CSV measurements and graphs; git-ignored |
+| `results/` | Automatically created CSV measurements, summaries, and graphs |
 
 The project PDF is `Algorithmique_et_Complexité__Projet.pdf`. The group has
 exactly six students, organized as three pairs:
@@ -163,8 +163,15 @@ separately. Failures, including `RecursionError`, are reported and saved in
 CSV rather than counted as zero.
 
 `compare_performance(functions, input_sizes, ...)` plots multiple wrappers on
-one graph, and `run_algorithm_experiments(...)` loads the selected saved
-images before measuring one pair's baseline and optimized functions.
+one graph. `run_algorithm_experiments(...)` loads each selected saved image and
+validates every algorithm/image/connectivity combination before measuring.
+Structured-image CSVs distinguish the requested density from the actual
+foreground density; target density is left blank when it does not control the
+structured pattern. Shared-comparison and pair-runner output names include
+their experiment parameters, and a repeated run receives a new name instead of
+replacing existing results. The separate `union_find_analysis.py` extended
+study retains fixed output filenames and replaces those files when rerun; its
+different protocol is not reused as a direct cross-algorithm comparison.
 Measurements are saved as CSV,
 and graphs are saved automatically. Memory graphs select readable bytes, KiB,
 or MiB units. Output directories are created as needed:
@@ -193,34 +200,62 @@ image files to view them.
 
 ## Final comparison
 
-`main.py` imports all six functions directly and provides status, single-run,
-and comparison modes. With the skeletons, the default status mode reports
-unfinished functions without crashing:
+`main.py` validates the six implementations, then compares baseline versions
+and optimized versions separately. It preloads the shared images and performs
+validation before either timing or memory measurement. Run all four studies:
 
 ```bash
 python main.py
 ```
 
-Run one algorithm, select its version, connectivity, and image characteristics:
+Choose one study when needed:
 
 ```bash
-python main.py --mode run --algorithm dfs_iterative --version baseline \
-  --connectivity 8 --pattern checkerboard --height 64 --width 64 --show
+python main.py --study resolution
+python main.py --study density
+python main.py --study components
+python main.py --study patterns
 ```
 
-For structured patterns, `--component-count N` can be supplied. Use
-`--component-size HEIGHT WIDTH` for tiled regions/shapes or `--path-length N`
-for horizontal paths.
-
-Compare all implemented baseline and optimized versions using the same saved
-images, seeds, measurement methods, and machine:
+The four studies use the shared resolution set, two random densities, two
+large-region component counts, and eight patterns. They use seed 42, five
+repetitions, and both connectivity rules by default. Change the seed or number
+of repetitions explicitly, or send all output to a temporary directory:
 
 ```bash
-python main.py --mode compare --pattern random --density 0.2
+python main.py --study all --seed 42 --repetitions 5
+python main.py --study resolution --output-directory temporary-results
 ```
 
-Unfinished or invalid versions are clearly excluded during preflight. The final
-comparison uses the shared graph/CSV tools and saves to `results/comparison/`.
+Resolution uses random images at density 0.2; density uses 128x128 random
+images; component count uses 64x64 large-region images; and pattern compares
+64x64 images. CSV files record actual foreground density separately from
+target density. Recursive DFS `RecursionError` is retained as a failure, never
+as a zero measurement. Each study saves time and memory graphs, individual
+trial CSVs, preflight results, measured speedups and memory differences, and
+the software and hardware environment under `results/comparison/final/`.
+
+## Individual runs and visualizations
+
+Run one algorithm and display or save its labeling:
+
+```bash
+python main.py --mode run --algorithm union_find --version optimized \
+  --pattern checkerboard --connectivity both --show
+python main.py --mode run --algorithm union_find --pattern random \
+  --connectivity both --save-image
+```
+
+`--save-image` accepts an optional output path; without one, the figure is
+saved under `results/visualization/`. Generate three representative figures
+showing the binary input, both connectivity results, and their component
+counts with:
+
+```bash
+python main.py --mode visualize
+```
+
+Repeated visualization runs use new filenames rather than replacing figures.
 
 ## Report guidance
 

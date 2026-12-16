@@ -1,23 +1,23 @@
-"""Shared execution-time, traced-memory, CSV, and graph analysis tools.
-
-Peak memory is measured with ``tracemalloc``. It tracks Python memory
-allocations and may not include all memory used by the process or native
-libraries.
-"""
+"""Simple timing, memory, plotting, and experiment helpers for CCL."""
 
 import csv
-import re
+import datetime
 import time
 import tracemalloc
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import matplotlib.pyplot as plt
 
 
+PROJECT_ROOT = Path(__file__).resolve().parent
+RESULTS_ROOT = PROJECT_ROOT / "results"
+
 IMAGE_SIZES = [(32, 32), (64, 64), (128, 128)]
-DENSITIES = (0.2, 0.7)
-PATTERNS = (
+DENSITIES = [0.2, 0.7]
+RANDOM_SEEDS = [42]
+REPETITIONS = 5
+CONNECTIVITY_VALUES = [4, 8]
+PATTERNS = [
     "random",
     "isolated_pixels",
     "large_regions",
@@ -26,567 +26,420 @@ PATTERNS = (
     "long_paths",
     "empty",
     "full",
-)
-RANDOM_SEEDS = (42,)
-CONNECTIVITY_VALUES = (4, 8)
-COMPONENT_COUNTS = (1, 8)
-REPETITIONS = 5
-RESULTS_ROOT = Path(__file__).resolve().parent / "results"
+]
+COMPONENT_COUNTS = [1, 8]
 
 
-def _run_trials(
-    function: Callable[[int], Any],
-    input_sizes: Sequence[int],
-    repetitions: int,
-    measurement: str,
-) -> Tuple[List[Optional[float]], List[Dict[str, Any]]]:
-    if repetitions <= 0:
-        raise ValueError("repetitions must be positive")
+def save_csv(path, rows):
+    """Write a list of dictionaries to a CSV file."""
+    if not rows:
+        return
+
+    fields = []
+    for row in rows:
+        for field in row:
+            if field not in fields:
+                fields.append(field)
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _unique_stem(directory, filename):
+    """Choose a filename that does not replace an earlier experiment."""
+    stem = Path(filename).name.replace(" ", "_")
+    if stem.lower().endswith((".csv", ".png")):
+        stem = stem[:-4]
+    candidate = stem
+    number = 2
+    while (directory / (candidate + ".csv")).exists() or (
+        directory / (candidate + ".png")
+    ).exists():
+        candidate = "{}_{}".format(stem, number)
+        number += 1
+    return candidate
+
+
+def _measure(function, input_sizes, repetitions, metric):
+    if repetitions < 1:
+        raise ValueError("repetitions must be at least 1")
+
     averages = []
     records = []
-
     for size in input_sizes:
-        successful_values = []
-        size_failed = False
+        measurements = []
+        failed = False
+
         for repetition in range(1, repetitions + 1):
-            value = None
-            status = "success"
-            error = ""
             try:
-                if measurement == "time":
+                if metric == "time":
                     start = time.perf_counter()
                     function(size)
                     value = time.perf_counter() - start
                 else:
                     if tracemalloc.is_tracing():
-                        raise RuntimeError(
-                            "tracemalloc is already active; memory measurement "
-                            "requires exclusive tracing"
-                        )
+                        raise RuntimeError("tracemalloc is already running")
                     tracemalloc.start()
                     try:
                         function(size)
-                        _, peak = tracemalloc.get_traced_memory()
-                        value = float(peak)
+                        value = tracemalloc.get_traced_memory()[1]
                     finally:
                         tracemalloc.stop()
-                successful_values.append(value)
+                measurements.append(value)
+                status = "success"
+                error = ""
             except Exception as exception:
-                size_failed = True
+                failed = True
                 status = "failed"
                 error = "{}: {}".format(type(exception).__name__, exception)
                 print(
-                    "FAILED {} measurement for input size {} "
-                    "(repetition {}): {}".format(
-                        measurement, size, repetition, error
+                    "Failed {} measurement at {}: {}".format(
+                        metric, size, error
                     )
                 )
-            records.append({
-                "input_size": size,
-                "repetition": repetition,
-                "value": value,
-                "status": status,
-                "error": error,
-            })
 
-        average = (
-            sum(successful_values) / len(successful_values)
-            if successful_values and not size_failed
-            else None
-        )
-        averages.append(average)
-        if average is not None:
-            unit = "seconds" if measurement == "time" else "bytes"
-            print(
-                "Input size: {}, average {}: {}".format(
-                    size, unit, "{:.8f}".format(average)
-                )
+            records.append(
+                {
+                    "input_size": size,
+                    "repetition": repetition,
+                    "metric": metric,
+                    "value": measurements[-1] if status == "success" else "",
+                    "status": status,
+                    "error": error,
+                }
             )
-        else:
-            print("Input size: {}, no complete measurement".format(size))
+
+        average = None
+        if not failed and measurements:
+            average = sum(measurements) / len(measurements)
+        averages.append(average)
+
     return averages, records
 
 
-def _write_csv(path: Path, records: Sequence[Mapping[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(
-            file,
-            fieldnames=("input_size", "repetition", "value", "status", "error"),
-        )
-        writer.writeheader()
-        writer.writerows(records)
-
-
 def measure_complexity(
-    function: Callable[[int], Any],
-    input_sizes: Sequence[int],
-    repetitions: int = 5,
-    csv_path: Optional[Path] = None,
-    records: Optional[List[Dict[str, Any]]] = None,
-) -> List[Optional[float]]:
-    """Return average execution time per size; failed sizes are ``None``.
-
-    This keeps the earlier lab's ``function(size)`` wrapper interface. If any
-    repetition for a size fails, that size has no average and the failure is
-    reported instead of being treated as a zero-time result.
-    """
-    averages, trial_records = _run_trials(
-        function, input_sizes, repetitions, "time"
-    )
-    if csv_path is not None:
-        _write_csv(Path(csv_path), trial_records)
+    function, input_sizes, repetitions=5, csv_path=None, records=None
+):
+    """Return average execution time for each input size."""
+    averages, trials = _measure(function, input_sizes, repetitions, "time")
     if records is not None:
-        records.extend(trial_records)
+        records.extend(trials)
+    if csv_path:
+        save_csv(csv_path, trials)
     return averages
-
-
-def analyze_complexity(
-    function: Callable[[int], Any],
-    input_sizes: Sequence[int],
-    repetitions: int = 5,
-    label: str = "Execution time",
-    output_directory: Optional[Path] = None,
-    filename: str = "execution_time",
-    show: bool = True,
-) -> List[Optional[float]]:
-    """Measure and save a single execution-time curve and its raw CSV trials."""
-    trial_records = []
-    values = measure_complexity(
-        function, input_sizes, repetitions, records=trial_records
-    )
-    directory = Path(output_directory) if output_directory else RESULTS_ROOT / "comparison"
-    _save_analysis(
-        {label: values},
-        input_sizes,
-        "time",
-        directory,
-        filename,
-        "Execution time versus input size",
-        trial_records,
-        show,
-    )
-    return values
 
 
 def measure_memory(
-    function: Callable[[int], Any],
-    input_sizes: Sequence[int],
-    repetitions: int = 5,
-    csv_path: Optional[Path] = None,
-    records: Optional[List[Dict[str, Any]]] = None,
-) -> List[Optional[float]]:
-    """Return average peak traced memory in bytes per size; failures are ``None``."""
-    averages, trial_records = _run_trials(
-        function, input_sizes, repetitions, "memory"
-    )
-    if csv_path is not None:
-        _write_csv(Path(csv_path), trial_records)
+    function, input_sizes, repetitions=5, csv_path=None, records=None
+):
+    """Return average peak traced memory, in bytes, for each input size."""
+    averages, trials = _measure(function, input_sizes, repetitions, "memory")
     if records is not None:
-        records.extend(trial_records)
+        records.extend(trials)
+    if csv_path:
+        save_csv(csv_path, trials)
     return averages
 
 
-def analyze_memory(
-    function: Callable[[int], Any],
-    input_sizes: Sequence[int],
-    repetitions: int = 5,
-    label: str = "Peak traced memory",
-    output_directory: Optional[Path] = None,
-    filename: str = "peak_memory",
-    show: bool = True,
-) -> List[Optional[float]]:
-    """Measure and save a single peak-memory curve and its raw CSV trials."""
-    trial_records = []
-    values = measure_memory(function, input_sizes, repetitions, records=trial_records)
-    directory = Path(output_directory) if output_directory else RESULTS_ROOT / "comparison"
-    _save_analysis(
-        {label: values},
-        input_sizes,
-        "memory",
-        directory,
-        filename,
-        "Peak traced memory versus input size",
-        trial_records,
-        show,
-    )
-    return values
-
-
-def _safe_filename(value: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]+", "_", value).strip("_") or "analysis"
-
-
-def _save_analysis(
-    series: Mapping[str, Sequence[Optional[float]]],
-    input_sizes: Sequence[int],
-    metric: str,
-    output_directory: Path,
-    filename: str,
-    title: str,
-    records: Sequence[Mapping[str, Any]],
-    show: bool,
-) -> None:
-    output_directory.mkdir(parents=True, exist_ok=True)
-    filename = _safe_filename(filename)
-    _write_csv(output_directory / (filename + ".csv"), records)
-
-    fig, axis = plt.subplots()
-    has_data = False
-    maximum_value = max(
-        (
-            value
-            for values in series.values()
-            for value in values
-            if value is not None
-        ),
-        default=0,
-    )
-    divisor = 1
-    unit = "seconds"
-    if metric == "memory":
-        if maximum_value >= 1024 * 1024:
-            divisor, unit = 1024 * 1024, "MiB"
-        elif maximum_value >= 1024:
-            divisor, unit = 1024, "KiB"
+def _plot_results(series, input_sizes, metric, path, title, x_label, show):
+    if metric == "time":
+        divisor = 1
+        unit = "seconds"
+        y_label = "Execution time (seconds)"
+    else:
+        maximum = 0
+        for values in series.values():
+            for value in values:
+                if value is not None:
+                    maximum = max(maximum, value)
+        if maximum >= 1024 * 1024:
+            divisor = 1024 * 1024
+            unit = "MiB"
+        elif maximum >= 1024:
+            divisor = 1024
+            unit = "KiB"
         else:
+            divisor = 1
             unit = "bytes"
+        y_label = "Peak traced memory ({})".format(unit)
 
+    figure, axis = plt.subplots(figsize=(9, 5))
     for label, values in series.items():
-        x_values = [
-            size for size, value in zip(input_sizes, values) if value is not None
-        ]
-        y_values = [
-            value / divisor for value in values if value is not None
-        ]
+        x_values = []
+        y_values = []
+        for index, value in enumerate(values):
+            if value is not None:
+                x_values.append(input_sizes[index])
+                y_values.append(value / divisor)
         if x_values:
             axis.plot(x_values, y_values, marker="o", label=label)
-            has_data = True
-    if has_data:
-        axis.legend()
-    else:
-        axis.text(
-            0.5,
-            0.5,
-            "No successful measurements; see the CSV failure records.",
-            ha="center",
-            va="center",
-            transform=axis.transAxes,
-        )
+
+    if not any(value is not None for values in series.values() for value in values):
+        axis.text(0.5, 0.5, "No successful measurements", ha="center")
+
     axis.set_title(title)
-    axis.set_xlabel("Input size (pixels)")
-    axis.set_ylabel(
-        "Execution time ({})".format(unit)
-        if metric == "time"
-        else "Peak traced memory ({})".format(unit)
-    )
-    axis.grid(True)
-    fig.tight_layout()
-    fig.savefig(output_directory / (filename + ".png"))
-    if show:
-        plt.show()
-    plt.close(fig)
-
-
-def compare_performance(
-    functions: Mapping[str, Callable[[int], Any]],
-    input_sizes: Sequence[int],
-    repetitions: int = 5,
-    metric: str = "time",
-    output_directory: Optional[Path] = None,
-    filename: str = "comparison",
-    title: Optional[str] = None,
-    show: bool = False,
-) -> Dict[str, List[Optional[float]]]:
-    """Compare multiple ``function(size)`` wrappers on one saved graph.
-
-    Each wrapper should use an image generated before this function is called.
-    Raw per-repetition results, including failures, are written beside the graph.
-    """
-    if metric not in ("time", "memory"):
-        raise ValueError("metric must be 'time' or 'memory'")
-    if not functions:
-        raise ValueError("At least one function is required")
-    combined_records = []
-    results = {}
-    for label, function in functions.items():
-        trial_records = []
-        if metric == "time":
-            values = measure_complexity(
-                function, input_sizes, repetitions, records=trial_records
-            )
-        else:
-            values = measure_memory(
-                function, input_sizes, repetitions, records=trial_records
-            )
-        results[label] = values
-        for record in trial_records:
-            combined_records.append(dict(record, algorithm=label))
-
-    directory = (
-        Path(output_directory)
-        if output_directory
-        else RESULTS_ROOT / "comparison"
-    )
-    stem = _safe_filename(filename)
-    directory.mkdir(parents=True, exist_ok=True)
-    csv_path = directory / (stem + ".csv")
-    with csv_path.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(
-            file,
-            fieldnames=(
-                "algorithm",
-                "input_size",
-                "repetition",
-                "value",
-                "status",
-                "error",
-            ),
-        )
-        writer.writeheader()
-        writer.writerows(combined_records)
-    graph_title = title or (
-        "Execution time comparison"
-        if metric == "time"
-        else "Peak traced memory comparison"
-    )
-    _save_graph_only(
-        results,
-        input_sizes,
-        metric,
-        directory / (stem + ".png"),
-        graph_title,
-        show,
-    )
-    return results
-
-
-def _save_graph_only(
-    series: Mapping[str, Sequence[Optional[float]]],
-    input_sizes: Sequence[int],
-    metric: str,
-    graph_path: Path,
-    title: str,
-    show: bool,
-) -> None:
-    graph_path.parent.mkdir(parents=True, exist_ok=True)
-    maximum_value = max(
-        (
-            value
-            for values in series.values()
-            for value in values
-            if value is not None
-        ),
-        default=0,
-    )
-    divisor = 1
-    unit = "seconds"
-    if metric == "memory":
-        if maximum_value >= 1024 * 1024:
-            divisor, unit = 1024 * 1024, "MiB"
-        elif maximum_value >= 1024:
-            divisor, unit = 1024, "KiB"
-        else:
-            unit = "bytes"
-    figure, axis = plt.subplots()
-    has_data = False
-    for label, values in series.items():
-        x_values = [
-            size for size, value in zip(input_sizes, values) if value is not None
-        ]
-        y_values = [value / divisor for value in values if value is not None]
-        if x_values:
-            axis.plot(x_values, y_values, marker="o", label=label)
-            has_data = True
-    if has_data:
+    axis.set_xlabel(x_label)
+    axis.set_ylabel(y_label)
+    axis.grid(True, linestyle="--", alpha=0.5)
+    if any(value is not None for values in series.values() for value in values):
         axis.legend()
-    else:
-        axis.text(
-            0.5,
-            0.5,
-            "No successful measurements; see the CSV failure records.",
-            ha="center",
-            va="center",
-            transform=axis.transAxes,
-        )
-    axis.set_title(title)
-    axis.set_xlabel("Input size (pixels)")
-    axis.set_ylabel(
-        "Execution time ({})".format(unit)
-        if metric == "time"
-        else "Peak traced memory ({})".format(unit)
-    )
-    axis.grid(True)
     figure.tight_layout()
-    figure.savefig(graph_path)
+    figure.savefig(path, dpi=150)
     if show:
         plt.show()
     plt.close(figure)
 
 
+def _save_results(
+    series,
+    input_sizes,
+    metric,
+    records,
+    output_directory,
+    filename,
+    title,
+    x_label,
+    show,
+):
+    output_directory = Path(output_directory)
+    output_directory.mkdir(parents=True, exist_ok=True)
+    stem = _unique_stem(output_directory, filename)
+    save_csv(output_directory / (stem + ".csv"), records)
+    _plot_results(
+        series,
+        input_sizes,
+        metric,
+        output_directory / (stem + ".png"),
+        title,
+        x_label,
+        show,
+    )
+    return stem
+
+
+def _analyze(function, input_sizes, repetitions, label, directory, filename,
+             show, metric):
+    records = []
+    measure = measure_complexity if metric == "time" else measure_memory
+    values = measure(function, input_sizes, repetitions, records=records)
+    title = "Execution time analysis" if metric == "time" else "Peak memory analysis"
+    _save_results(
+        {label or function.__name__: values}, input_sizes, metric, records,
+        directory or RESULTS_ROOT, filename, title, "Input size", show
+    )
+    return values
+
+
+def analyze_complexity(
+    function, input_sizes, repetitions=5, label=None, output_directory=None,
+    filename="time_analysis", show=True
+):
+    """Measure and plot one function's execution time."""
+    return _analyze(function, input_sizes, repetitions, label, output_directory,
+                    filename, show, "time")
+
+
+def analyze_memory(
+    function, input_sizes, repetitions=5, label=None, output_directory=None,
+    filename="memory_analysis", show=True
+):
+    """Measure and plot one function's peak traced memory."""
+    return _analyze(function, input_sizes, repetitions, label, output_directory,
+                    filename, show, "memory")
+
+
+def compare_performance(
+    functions,
+    input_sizes,
+    repetitions=5,
+    metric="time",
+    output_directory=None,
+    filename="comparison",
+    title=None,
+    show=False,
+    case_metadata=None,
+    x_label="Input size",
+):
+    """Measure and plot several functions on the same input sizes."""
+    if metric not in ("time", "memory"):
+        raise ValueError("metric must be 'time' or 'memory'")
+
+    results = {}
+    records = []
+    for label, function in functions.items():
+        trials = []
+        if metric == "time":
+            values = measure_complexity(
+                function, input_sizes, repetitions, records=trials
+            )
+        else:
+            values = measure_memory(
+                function, input_sizes, repetitions, records=trials
+            )
+
+        results[label] = values
+        for row in trials:
+            row["algorithm"] = label
+            if case_metadata and row["input_size"] in case_metadata:
+                row.update(case_metadata[row["input_size"]])
+            records.append(row)
+
+    directory = output_directory or RESULTS_ROOT
+    _save_results(
+        results,
+        input_sizes,
+        metric,
+        records,
+        directory,
+        filename,
+        title or "Algorithm comparison",
+        x_label,
+        show,
+    )
+    return results
+
+
+def _check_algorithm(function, image, connectivity, validator):
+    test_image = image.copy()
+    try:
+        labels, count = function(test_image, connectivity)
+        if not (test_image == image).all():
+            return "input_modified", "algorithm changed its input"
+        if not validator(image, labels, connectivity, count):
+            return "invalid_output", "validator rejected the output"
+        return "passed", ""
+    except RecursionError as error:
+        status = "RecursionError"
+        message = str(error)
+    except Exception as error:
+        status = "failed"
+        message = "{}: {}".format(type(error).__name__, error)
+
+    if not (test_image == image).all():
+        return "input_modified", "algorithm changed its input"
+    return status, message
+
+
 def run_algorithm_experiments(
-    functions: Mapping[str, Callable[[Any, int], Any]],
-    algorithm_name: str,
-    image_loader: Callable[..., Any],
-    validator: Callable[..., bool],
-    image_sizes: Sequence[Tuple[int, int]] = IMAGE_SIZES,
-    densities: Sequence[float] = DENSITIES,
-    patterns: Sequence[str] = PATTERNS,
-    connectivity_values: Sequence[int] = CONNECTIVITY_VALUES,
-    seeds: Sequence[int] = RANDOM_SEEDS,
-    component_counts: Sequence[int] = COMPONENT_COUNTS,
-    repetitions: int = REPETITIONS,
-    show_graphs: bool = False,
-) -> None:
-    """Run one pair's baseline/optimized studies without importing other pairs.
-
-    Every image is loaded from the saved dataset before the first measurement.
-    A small preflight test excludes still-unimplemented or incorrect versions
-    without creating success-shaped benchmark data.
-    """
-    import numpy as np
-
+    functions, algorithm_name, image_loader, validator, image_sizes=None,
+    densities=None, patterns=None, connectivity_values=None, seeds=None,
+    component_counts=None, repetitions=REPETITIONS, show_graphs=False
+):
+    """Run separate time and memory experiments for the supplied functions."""
     from image_generator import calculate_density
 
-    if not image_sizes:
-        raise ValueError("At least one image size is required")
-    if not connectivity_values or any(
-        connectivity not in (4, 8) for connectivity in connectivity_values
-    ):
-        raise ValueError("connectivity_values must contain 4 and/or 8")
-    if not patterns or not densities or not seeds:
-        raise ValueError("patterns, densities, and seeds must not be empty")
-    if repetitions <= 0:
-        raise ValueError("repetitions must be positive")
-    areas = [height * width for height, width in image_sizes]
-    if len(set(areas)) != len(areas):
-        raise ValueError("image_sizes must have unique total pixel counts")
-    if not functions:
-        raise ValueError("At least one algorithm version is required")
+    image_sizes = IMAGE_SIZES if image_sizes is None else image_sizes
+    densities = DENSITIES if densities is None else densities
+    patterns = PATTERNS if patterns is None else patterns
+    connectivity_values = (
+        CONNECTIVITY_VALUES if connectivity_values is None else connectivity_values
+    )
+    seeds = RANDOM_SEEDS if seeds is None else seeds
+    repetitions = REPETITIONS if repetitions is None else repetitions
+    component_counts = COMPONENT_COUNTS if component_counts is None else component_counts
+    if not functions or repetitions < 1 or not image_sizes or not densities or not seeds:
+        raise ValueError("functions, inputs, and positive repetitions are required")
 
-    cases = []
+    configurations = []
     for pattern in patterns:
-        counts = (None,) if pattern == "random" else tuple(component_counts)
-        for density in densities:
-            for seed in seeds:
-                for component_count in counts:
-                    cases.append((pattern, density, seed, component_count))
-    if not cases:
-        raise ValueError("The selected parameters produce no experiment cases")
-
-    images = {}
-    try:
-        for height, width in image_sizes:
-            for pattern, density, seed, component_count in cases:
-                options = {}
-                if component_count is not None:
-                    options["component_count"] = component_count
-                image = image_loader(
-                    height,
-                    width,
-                    density=density,
-                    pattern=pattern,
-                    seed=seed,
-                    **options
-                )
-                images[
-                    (height * width, pattern, density, seed, component_count)
-                ] = image
-    except FileNotFoundError as error:
-        print(error)
-        return
+        if pattern == "random":
+            configurations.extend((pattern, density, None) for density in densities)
+        elif pattern == "isolated_pixels":
+            configurations.extend((pattern, density, None) for density in densities)
+            configurations.extend((pattern, None, count) for count in component_counts)
+        elif pattern == "checkerboard":
+            configurations.append((pattern, None, None))
+            configurations.extend((pattern, None, count) for count in component_counts)
+        elif pattern in ("empty", "full"):
+            configurations.append((pattern, None, None))
+        else:
+            counts = component_counts or [None]
+            configurations.extend((pattern, None, count) for count in counts)
 
     output_directory = RESULTS_ROOT / algorithm_name
-    eligible_by_connectivity = {}
-    for connectivity in connectivity_values:
-        eligible = {}
-        for label, function in functions.items():
-            height, width = image_sizes[0]
-            pattern, density, seed, component_count = cases[0]
-            image = images[
-                (height * width, pattern, density, seed, component_count)
-            ]
+    run_id = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
+
+    for pattern, density, count in configurations:
+        for seed in seeds:
+            images = {}
+            metadata = {}
             try:
-                test_image = image.copy()
-                labels, count = function(test_image, connectivity)
-                if not validator(image, labels, connectivity, count):
-                    raise ValueError("validator rejected the output")
-                if not np.array_equal(image, test_image):
-                    raise ValueError("algorithm modified the input image")
-            except NotImplementedError as error:
-                print("{} is unfinished: {}".format(label, error))
-            except Exception as error:
-                print(
-                    "{} failed its preflight for {}-connectivity: {}: {}".format(
-                        label, connectivity, type(error).__name__, error
+                for height, width in image_sizes:
+                    image = image_loader(
+                        height, width, pattern=pattern,
+                        density=density if density is not None else 0.3,
+                        seed=seed, component_count=count
                     )
-                )
-            else:
-                eligible[label] = function
-        eligible_by_connectivity[connectivity] = eligible
+                    image.flags.writeable = False
+                    size = height * width
+                    images[size] = image
+                    metadata[size] = {
+                        "pattern": pattern,
+                        "target_density": density if density is not None else "",
+                        "actual_density": calculate_density(image),
+                        "component_count": count if count is not None else "",
+                        "seed": seed,
+                    }
+            except FileNotFoundError as error:
+                print("Missing experiment image: {}".format(error))
+                continue
 
-    if not any(eligible_by_connectivity.values()):
-        print(
-            "No implemented algorithm version passed preflight; "
-            "no experimental results or graphs were generated."
-        )
-        return
+            statuses = {}
+            preflight = []
+            for connectivity in connectivity_values:
+                for label, function in functions.items():
+                    usable = True
+                    for size, image in images.items():
+                        status, error = _check_algorithm(
+                            function, image, connectivity, validator
+                        )
+                        if status not in ("passed", "RecursionError"):
+                            usable = False
+                        row = dict(metadata[size])
+                        row.update({
+                            "input_size": size, "algorithm": label,
+                            "connectivity": connectivity, "status": status,
+                            "error": error,
+                        })
+                        preflight.append(row)
+                    statuses[(label, connectivity)] = usable
 
-    for pattern, density, seed, component_count in cases:
-        input_images = {
-            area: images[(area, pattern, density, seed, component_count)]
-            for area in areas
-        }
-        for image in input_images.values():
-            image.flags.writeable = False
-        wrappers = {}
-        for connectivity, eligible in eligible_by_connectivity.items():
-            for label, function in eligible.items():
-                curve_label = "{} ({}-connectivity)".format(label, connectivity)
-                wrappers[curve_label] = (
-                    lambda size, selected=function, data=input_images, rule=connectivity:
-                    selected(data[size], rule)
-                )
-        if not wrappers:
-            continue
+            prefix = "{}_{}_{}_{}_{}_{}".format(
+                algorithm_name, pattern,
+                density if density is not None else "NA",
+                count if count is not None else "NA",
+                "seed{}".format(seed), "rep{}_{}".format(repetitions, run_id)
+            )
+            preflight_path = output_directory / (
+                _unique_stem(output_directory, prefix + "_preflight") + ".csv"
+            )
+            save_csv(preflight_path, preflight)
 
-        count_text = (
-            "components_{}".format(component_count)
-            if component_count is not None
-            else "components_unspecified"
-        )
-        stem = "{}_{}_density_{}_{}_seed_{}".format(
-            algorithm_name,
-            pattern,
-            str(density).replace(".", "-"),
-            count_text,
-            seed,
-        )
-        title = "{}: {}, density {}, {}, 4/8-connectivity".format(
-            algorithm_name, pattern, density, count_text
-        )
-        compare_performance(
-            wrappers,
-            areas,
-            repetitions,
-            metric="time",
-            output_directory=output_directory,
-            filename=stem + "_time",
-            title=title + " (execution time)",
-            show=show_graphs,
-        )
-        compare_performance(
-            wrappers,
-            areas,
-            repetitions,
-            metric="memory",
-            output_directory=output_directory,
-            filename=stem + "_memory",
-            title=title + " (peak traced memory)",
-            show=show_graphs,
-        )
-        actual_density = calculate_density(input_images[areas[0]])
-        print(
-            "Experiment: pattern={}, actual density={:.4f}, seed={}, "
-            "component_count={}".format(pattern, actual_density, seed, component_count)
-        )
+            for connectivity in connectivity_values:
+                wrappers = {}
+                for label, function in functions.items():
+                    if not statuses[(label, connectivity)]:
+                        continue
+
+                    def run(size, selected=function, data=images, rule=connectivity):
+                        return selected(data[size], rule)
+
+                    wrappers["{} ({}-connectivity)".format(label, connectivity)] = run
+                if not wrappers:
+                    continue
+                for metric in ("time", "memory"):
+                    compare_performance(
+                        wrappers, list(images), repetitions, metric,
+                        output_directory,
+                        "{}_conn{}_{}".format(prefix, connectivity, metric),
+                        "{} {} ({}-connectivity)".format(
+                            algorithm_name, metric, connectivity
+                        ),
+                        show=show_graphs,
+                        case_metadata=metadata,
+                        x_label="Image size (pixels)",
+                    )

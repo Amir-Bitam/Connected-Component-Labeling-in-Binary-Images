@@ -1,0 +1,713 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{pgfplots}
+\usetikzlibrary{babel}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\addto\captionsfrench{\renewcommand{\tablename}{Tableau}}
+\graphicspath{{../results/visualization/}}
+\pgfplotsset{compat=1.18}
+\ifdefined\pdfinfoomitdate\pdfinfoomitdate=1\fi
+\hypersetup{
+  pdftitle={Étiquetage des composantes connexes dans les images binaires},
+  pdfauthor={BITAM Mohamed Amir, Bouachach Amel, BELAIDI Linda, EMBAREK Noufel, TRACHE Rania, HADJOUDJ Malik}
+}
+\title{Étiquetage des composantes connexes\\dans les images binaires}
+\author{BITAM Mohamed Amir, Bouachach Amel, BELAIDI Linda\\
+        EMBAREK Noufel, TRACHE Rania, HADJOUDJ Malik\\[.7em]
+        \normalsize USTHB, Faculté d'informatique, Master 1 MIV\\
+        \normalsize Algorithmique et complexité, année universitaire 2026--2027}
+\date{}
+
+\newcommand{\base}{\mathrm{base}}
+\newcommand{\opt}{\mathrm{opt}}
+\newcommand{\ms}{\,\mathrm{ms}}
+\newcommand{\kio}{\,\mathrm{Kio}}
+
+% Les trois panneaux des images originales sont conservés avec des titres en français.
+\newcommand{\exemple}[4]{%
+  \begin{minipage}{#1\linewidth}\centering
+    \makebox[.32\linewidth]{Image binaire}%
+    \makebox[.32\linewidth]{4-connexité, \(C_4=#3\)}%
+    \makebox[.32\linewidth]{8-connexité, \(C_8=#4\)}\par
+    \includegraphics[width=\linewidth,trim=0bp 9bp 0bp 78bp,clip]{representative_#2.png}%
+  \end{minipage}}
+
+% Étude de résolution. Moyennes de cinq mesures, converties en ms et en Kio.
+% Les colonnes I, R et U désignent les DFS itératif et récursif et Union-Find.
+\pgfplotstableread{
+N I4 R4 U4 I8 R8 U8
+1024 1.7414 2.06464 0.75712 0.86228 1.87036 1.37194
+4096 3.82226 3.24172 3.1012 3.75072 4.9774 4.3249
+16384 12.62348 14.44462 24.60746 22.01434 26.86836 18.74668
+}{\tempsBase}
+\pgfplotstableread{
+N I4 R4 U4 I8 R8 U8
+1024 0.47366 0.55166 0.15294 0.41474 2.20728 0.17338
+4096 1.16248 3.80902 0.73068 0.91624 3.38612 0.77732
+16384 2.76054 11.82728 4.11456 3.21294 16.59556 2.82958
+}{\tempsOpt}
+\pgfplotstableread{
+N I4 R4 U4 I8 R8 U8
+1024 4.3515625 4.7140625 13.2609375 4.3515625 5.1921875 8.9796875
+4096 16.375 16.6015625 63.64375 16.375 17.6328125 37.42890625
+16384 64.40625 64.75 317.83125 64.40625 65.171875 205.14765625
+}{\picBase}
+\pgfplotstableread{
+N I4 R4 U4 I8 R8 U8
+1024 12.21972656 10.74375 40.61171875 12.27441406 10.8828125 39.54140625
+4096 43.91210938 38.48984375 161.7484375 43.91660156 38.55546875 147.41640625
+16384 169.47460938 147.73984375 603.9984375 169.47460938 147.80546875 547.928125
+}{\picOpt}
+
+\definecolor{iteratif}{RGB}{0,88,154}
+\definecolor{recursif}{RGB}{185,65,10}
+\definecolor{unionfind}{RGB}{0,117,85}
+\pgfplotsset{
+  comparaison/.style={
+    width=.485\linewidth,height=5.65cm,
+    xmin=0,xmax=17700,ymin=0,
+    xtick={1024,4096,16384},scaled ticks=false,
+    /pgf/number format/1000 sep={\,},
+    xlabel={Nombre de pixels},tick label style={font=\small},
+    label style={font=\small},title style={font=\normalsize},
+    grid=major,grid style={black!15},tick align=outside,
+    legend columns=3,legend style={font=\small,draw=none,
+      /tikz/every even column/.append style={column sep=1em}},
+    every axis plot/.append style={line width=.9pt,mark size=2pt,mark options={solid}}
+  }
+}
+\newcommand{\courbes}[3]{%
+  \begin{tikzpicture}
+    \begin{axis}[comparaison,title={#1},#2]
+      \addplot[iteratif,mark=*] table[x=N,y=I4] {#3};
+      \addplot[recursif,mark=square*] table[x=N,y=R4] {#3};
+      \addplot[unionfind,mark=triangle*] table[x=N,y=U4] {#3};
+      \addplot[iteratif,dashed,mark=o] table[x=N,y=I8] {#3};
+      \addplot[recursif,dashed,mark=square] table[x=N,y=R8] {#3};
+      \addplot[unionfind,dashed,mark=triangle] table[x=N,y=U8] {#3};
+    \end{axis}
+  \end{tikzpicture}}
+\pgfplotsset{legende/.style={legend to name=#1,legend entries={
+  DFS itératif (4),DFS récursif (4),Union-Find (4),
+  DFS itératif (8),DFS récursif (8),Union-Find (8)}}}
+
+\begin{document}
+\maketitle
+\vspace{-1.2em}
+
+\section{Présentation du problème}
+
+L'étiquetage des composantes connexes (CCL) consiste à donner un même
+identifiant à tous les pixels d'un objet et des identifiants différents
+aux objets distincts. L'entrée est une image binaire \(I\) de \(H\) lignes
+et \(W\) colonnes. Les pixels de valeur 0 appartiennent au fond et ceux de
+valeur 1 au premier plan.
+
+Deux pixels du premier plan sont connexes s'il existe un chemin de pixels
+de valeur 1 qui les relie selon le voisinage choisi. Une composante connexe
+est un ensemble maximal de pixels ainsi reliés. Le résultat comprend le
+nombre \(C\) de composantes et une matrice \(L\) de même taille que \(I\).
+Le fond garde l'étiquette 0 et chaque composante reçoit un entier distinct
+entre 1 et \(C\).
+
+Nous comparons le parcours en profondeur (DFS) itératif, le DFS récursif
+et Union-Find. Pour chaque algorithme, nous étudions la complexité théorique
+et nous mesurons l'effet des optimisations sur le temps d'exécution et la
+mémoire utilisée.
+
+En 4-connexité, les voisins d'un pixel partagent un côté avec lui.
+En 8-connexité, nous ajoutons les quatre voisins diagonaux. Nous notons
+\(C_4\) et \(C_8\) les nombres de composantes obtenus respectivement avec ces
+deux règles. Tout chemin en 4-connexité reste valable en 8-connexité,
+donc \(C_8\leq C_4\).
+
+Sur le damier de la figure~\ref{fig:damier}, la moitié des \(64\times64\)
+pixels sont blancs. Aucun ne partage de côté avec un autre pixel blanc.
+Nous obtenons donc \(C_4=2\,048\). Les contacts diagonaux relient toutes
+les cases blanches entre elles, d'où \(C_8=1\).
+
+\begin{figure}[H]
+\centering
+\exemple{.88}{checkerboard_rho0p5_42}{2\,048}{1}
+\caption{Étiquetage d'un damier par Union-Find optimisé. Le blanc représente
+le premier plan dans l'image binaire et le fond dans les deux résultats.}
+\label{fig:damier}
+\end{figure}
+
+\section{Algorithmes et complexité théorique}
+
+Nous notons \(N=HW\) le nombre de pixels, \(F\) le nombre de pixels du premier
+plan et \(k\in\{4,8\}\) la connexité. Les six versions lisent l'image NumPy
+\texttt{uint8} sans la modifier. La matrice de sortie \(L\), de type
+\texttt{int32}, occupe \(4N\) octets de données. Nous distinguons cette
+mémoire de sortie de la mémoire auxiliaire utilisée pendant le calcul.
+
+\subsection{DFS itératif}
+
+Nous parcourons l'image de haut en bas et de gauche à droite. Chaque pixel
+du premier plan encore sans étiquette marque le début d'une nouvelle
+composante. Nous incrémentons le compteur et explorons cette composante
+à l'aide d'une pile avant de reprendre le balayage.
+
+\textbf{Version de base.} Nous initialisons \(L\) à zéro. Une liste Python
+sert de pile de couples \((i,j)\). Nous étiquetons le pixel de départ et
+nous l'empilons. À chaque dépilement, nous examinons les voisins situés
+dans l'image. Si un voisin appartient au premier plan et porte encore
+l'étiquette 0, il reçoit l'étiquette courante et rejoint la pile.
+
+Le marquage à l'empilement empêche de placer deux fois le même pixel dans
+la pile. Quand elle est vide, tous les pixels accessibles depuis le départ
+portent son étiquette. La matrice \(L\) sert donc aussi à repérer les visites.
+
+\textbf{Optimisations.} Nous réduisons le coût du balayage et des accès aux voisins.
+
+\begin{enumerate}
+  \item Nous ajoutons une bordure de zéros d'un pixel autour d'une copie de
+  l'image. Elle supprime les tests de limites dans la boucle interne.
+  \item Nous aplatissons l'image et empilons des indices entiers. Avec
+  \(w=W+2\), les décalages sont \(\pm1\) et \(\pm w\) pour les côtés,
+  auxquels s'ajoutent \(\pm w\pm1\) pour les diagonales.
+  \item Dans le \texttt{bytearray} nommé \texttt{free}, la valeur 1 indique
+  un pixel du premier plan encore libre. Nous la remplaçons par 0 dès
+  l'empilement. Un seul test suffit alors pour choisir un voisin.
+  \item Nous cherchons le prochain pixel libre avec \texttt{bytearray.find},
+  exécuté en C. Cette recherche évite de tester en Python chaque pixel du fond.
+  \item Nous écrivons les étiquettes dans un \texttt{array('i')}. À la fin,
+  nous utilisons une vue NumPy pour copier la partie intérieure dans \(L\).
+\end{enumerate}
+
+\textbf{Complexité.} Chaque pixel du premier plan est empilé et dépilé une
+seule fois et entraîne \(k\) tests. Les recherches par \texttt{find} reprennent
+après le dernier départ et couvrent des intervalles disjoints. Le balayage,
+les initialisations et les copies restent linéaires. Les deux versions
+prennent donc \(\Theta(N+kF)=\Theta(N)\) en temps.
+
+Si \(S\) désigne la taille maximale de la pile, la version de base utilise
+\(O(1+S)\) d'espace auxiliaire, avec \(S\leq F\). La pile d'indices de la
+version optimisée est plus compacte, mais les tableaux bordés occupent
+\(\Theta(N)\) même si l'image est vide.
+
+\subsection{DFS récursif}
+
+Nous reprenons le même balayage. Cette fois, la pile d'appels de Python
+mémorise les visites en cours. Après le retour d'un appel, l'exploration
+reprend au voisin suivant.
+
+\textbf{Version de base.} La fonction de visite reçoit les coordonnées du
+pixel et l'étiquette courante. Elle s'arrête si le pixel est hors de
+l'image, appartient au fond ou porte déjà une étiquette. Sinon, elle écrit
+l'étiquette dans \(L\) avant de s'appeler sur chacun des voisins. Ce
+marquage évite les cycles.
+
+\textbf{Optimisations.}
+\begin{enumerate}
+  \item Nous ajoutons une bordure de zéros à l'image et à la matrice
+  d'étiquettes. Un appel hors de la zone utile rencontre ainsi le fond.
+  \item Nous utilisons des vues aplaties des deux matrices et les mêmes
+  décalages que dans le DFS itératif optimisé. Nous copions la partie
+  intérieure des étiquettes à la fin du parcours.
+\end{enumerate}
+
+Nous réduisons ainsi les vérifications dans chaque appel. Le balayage des
+lignes et des colonnes reste en Python. Le temps gagné dépend du nombre
+d'appels et du coût des copies.
+
+\textbf{Complexité.} Pour un parcours complet, nous comptons \(C\) appels
+de départ et \(kF\) appels vers les voisins. Chaque pixel du premier plan
+n'est développé qu'une fois. Avec le balayage, les deux versions prennent
+\(\Theta(N+C+kF)=\Theta(N)\) en temps.
+
+Nous notons \(D\) le nombre maximal d'appels de visite simultanés et \(A\)
+la taille de la plus grande composante. Les appels actifs qui progressent
+dans l'image portent sur des pixels distincts d'une même composante.
+En comptant un éventuel appel terminal, nous avons \(D\leq A+1\).
+La version de base utilise \(O(1+D)\) d'espace auxiliaire et la version
+optimisée \(\Theta(N)\) avec les deux matrices bordées.
+
+Sur un chemin horizontal d'un pixel de large, en partant d'une extrémité,
+la pile explicite ne garde qu'un pixel en attente. Le DFS récursif conserve
+tous les appels du chemin jusqu'à l'autre extrémité. La profondeur peut
+donc atteindre \(\Theta(F)\). Si elle dépasse la limite de Python, les
+deux versions risquent une \texttt{RecursionError}. La bordure ne supprime
+pas cette limite.
+
+\subsection{Union-Find}
+
+Nous étiquetons l'image en deux passes. La première attribue des étiquettes
+provisoires et regroupe les étiquettes équivalentes dans une forêt
+d'ensembles disjoints. La seconde remplace chaque étiquette par le numéro
+définitif de sa composante. Nous notons \(K\) le nombre d'étiquettes
+provisoires, avec \(C\leq K\leq F\).
+
+\textbf{Version de base.} Nous examinons les voisins déjà traités, à l'ouest
+et au nord en 4-connexité, ainsi qu'au nord-ouest et au nord-est en
+8-connexité. Si aucun de ces voisins n'est étiqueté, le pixel du premier
+plan reçoit une nouvelle étiquette. Sinon, il reprend la première étiquette
+rencontrée. Nous appelons \texttt{union} entre celle-ci et chacune des
+autres, même en cas de répétition.
+
+La fonction \texttt{find} remonte les parents jusqu'à la racine sans
+modifier les liens. Si les racines sont distinctes, \texttt{union} rattache
+la seconde à la première sans comparer leurs tailles. Chaque contact entre
+pixels du premier plan est traité lorsque le second pixel est lu. Les
+étiquettes d'une même composante ont donc la même racine à la fin de la
+première passe.
+
+À la seconde passe, un dictionnaire associe un numéro consécutif à chaque
+racine rencontrée. Nous réécrivons \(L\) sur place. L'ordre du balayage
+dispense de mémoriser les visites dans une matrice séparée.
+
+\textbf{Optimisations.}
+\begin{enumerate}
+  \item Nous entourons l'image de zéros et utilisons \texttt{np.flatnonzero}
+  pour extraire les indices du premier plan. La boucle Python ne traite
+  que ces \(F\) indices et écrit les étiquettes dans une liste aplatie.
+  \item En 8-connexité, si le voisin nord est étiqueté, les autres voisins
+  déjà traités du premier plan lui sont reliés. Sinon, l'ouest et le
+  nord-ouest, s'ils sont présents, sont déjà reliés entre eux. Il suffit
+  de comparer leur groupe au nord-est. Nous effectuons ainsi au plus
+  une union par pixel, comme en 4-connexité.
+  \item Nous réduisons de moitié les chemins pendant la recherche. Chaque
+  nœud visité pointe vers son grand-parent et la recherche y avance.
+  Lors d'une union, la racine de plus grand indice rejoint celle de plus
+  petit indice.
+  \item Tout nœud non racine d'indice \(\ell\) a donc un parent \(p<\ell\).
+  En parcourant les indices dans l'ordre croissant, nous attribuons un
+  numéro aux racines et posons \(T[\ell]=T[p]\) pour les autres nœuds.
+  Nous appliquons ensuite cette table avec NumPy, sans nouvelle recherche
+  de racine pour chaque pixel.
+\end{enumerate}
+
+\textbf{Complexité.} Dans la version de base, une recherche peut remonter
+une chaîne de \(O(K)\) liens. Les deux balayages et les \(O(F)\) recherches
+donnent une borne supérieure de \(O(N+FK)\), donc de \(O(N^2)\).
+Les deux listes (parents et tailles) et le dictionnaire des \(C\) racines
+occupent \(O(1+K)\) d'espace auxiliaire.
+
+Dans la version optimisée, l'extraction des indices et l'application de la
+table prennent \(\Theta(N)\). La réduction de moitié des chemins, sans
+équilibrage par taille, donne une borne logarithmique amortie par opération.
+Avec les \(K\) entrées de la table, le coût total est
+\(O(N+F\log(1+K))\), soit \(O(N\log N)\). Les listes et les tableaux
+temporaires occupent \(\Theta(N)\).
+
+Nous distinguons cette version de la variante expérimentale qui combine
+la compression complète des chemins et l'union par taille. Cette variante
+rattache le plus petit arbre au plus grand et bénéficie de la borne amortie
+en \(\alpha(N)\), fonction inverse d'Ackermann (tableau~\ref{tab:couts}).
+
+\begin{table}[H]
+\centering
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llcc@{}}
+\toprule
+Méthode & Variante & Temps total & Espace auxiliaire\\
+\midrule
+DFS itératif & Base / optimisée & \(\Theta(N)\) & \(O(1+S)\) / \(\Theta(N)\)\\
+DFS récursif & Base / optimisée & \(\Theta(N)\) & \(O(1+D)\) / \(\Theta(N)\)\\
+Union-Find & Base & \(O(N+FK)\) & \(O(1+K)\)\\
+Union-Find & Optimisée par indice & \(O(N+F\log(1+K))\) & \(\Theta(N)\)\\
+Union-Find & Compression et taille & \(O(N\,\alpha(N))\) & \(O(1+K)\)\\
+\bottomrule
+\end{tabular*}
+\caption{Complexités pour les deux connexités. L'espace auxiliaire exclut
+l'entrée et la sortie. La dernière ligne concerne l'étude complémentaire.}
+\label{tab:couts}
+\end{table}
+
+\section{Génération des images et validation}
+
+\subsection{Génération des images}
+
+Nous générons les images avec NumPy et nous les enregistrons au format PNG
+pour utiliser les mêmes entrées avec les six versions. Nous fixons la graine
+à 42. Pour une image aléatoire, chaque pixel prend la valeur 1 si le nombre
+uniforme tiré dans \([0,1[\) est inférieur à la densité cible. Nous calculons
+la densité réelle \(\rho=F/N\) sur l'image obtenue.
+
+Nous espaçons les pixels isolés d'au moins une position vide et séparons
+les régions et les formes géométriques par du fond. Pour les grandes régions, nous utilisons des
+rectangles pleins. Pour les formes géométriques, nous combinons notamment
+des disques et des carrés. Nous fixons le nombre d'objets et nous pouvons
+préciser leurs dimensions.
+
+Les chemins sont des segments horizontaux séparés par une ligne vide.
+Nous utilisons aussi le damier et deux cas limites. L'image vide ne contient
+aucun pixel du premier plan. Dans l'image pleine, tous les pixels forment
+une seule composante pour les deux connexités.
+
+Dans l'image aléatoire de la figure~\ref{fig:exemples}, les contacts
+diagonaux ramènent le nombre de composantes de 489 à 280 pour les mêmes
+844 pixels du premier plan. Les huit carrés de \(10\times10\) pixels
+restent séparés dans les deux voisinages.
+
+\begin{figure}[H]
+\centering
+\exemple{.94}{random_rho0p2060546875_42}{489}{280}\\[7pt]
+\exemple{.94}{large_regions_rho0p1953125_42_count8}{8}{8}
+\caption{Étiquetage par Union-Find optimisé de deux images de \(64\times64\)
+pixels. L'image aléatoire est en haut et les huit régions carrées en bas.}
+\label{fig:exemples}
+\end{figure}
+
+\subsection{Validation par parcours en largeur}
+
+Nous vérifions les dimensions et les types des matrices, les valeurs binaires
+de \(I\), l'étiquette 0 sur le fond et les étiquettes strictement positives
+sur le premier plan. Nous retrouvons ensuite les composantes par un parcours
+en largeur (BFS) indépendant, avec une file et une matrice booléenne de
+visites. Seule l'image binaire guide ce parcours.
+
+Nous vérifions que chaque composante porte une seule étiquette et que deux
+composantes distinctes ne partagent jamais la même. Ces contrôles détectent
+aussi bien une composante scindée qu'une fusion incorrecte. Nous comparons
+enfin le nombre de parcours au compteur retourné et vérifions que l'ensemble
+des étiquettes positives est \(\{1,\ldots,C\}\). Le contrôle prend
+\(\Theta(N)\) en temps et \(O(N)\) en espace.
+
+Pour tester le validateur, nous utilisons notamment l'exemple du sujet,
+deux pixels en diagonale et des images réduites à une ligne ou à une
+colonne. Nous lui soumettons aussi des sorties volontairement erronées,
+par exemple deux objets disjoints portant la même étiquette.
+
+\section{Protocole expérimental}
+
+Nous avons réalisé nos expériences sous Windows~10 (10.0.19045) sur une
+machine équipée d'un Intel Core i7-6600U à \(2{,}60\) GHz et de \(7{,}88\) Gio
+de mémoire vive. Nous avons utilisé Python~3.9.13 (64 bits), NumPy~2.0.2
+et Matplotlib~3.9.4.
+
+Nous avons étudié séparément la résolution, la densité, le nombre de
+composantes et la structure de l'image (tableau~\ref{tab:plan}).
+Les 15 cas correspondent à 12 images distinctes, car nous avons réutilisé
+certaines images dans plusieurs études.
+
+\begin{table}[H]
+\centering
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllc@{}}
+\toprule
+Étude & Côté & Motif et paramètre & Cas\\
+\midrule
+Résolution & 32, 64, 128 & Aléatoire, cible \(0{,}2\) & 3\\
+Densité & 128 & Aléatoire, cibles \(0{,}2\) et \(0{,}7\) & 2\\
+Composantes & 64 & Grandes régions, 1 ou 8 carrés & 2\\
+Structure & 64 & Huit motifs, dont le damier et les cas extrêmes & 8\\
+\bottomrule
+\end{tabular*}
+\caption{Les quatre études de la comparaison commune. Le côté est exprimé en pixels.}
+\label{tab:plan}
+\end{table}
+
+Pour chacun des 15 cas, nous avons testé 3 algorithmes, 2 versions et
+2 connexités, soit \(15\times3\times2\times2=180\) configurations.
+Avant les mesures, nous avons chargé les images, contrôlé les sorties
+par BFS et vérifié que l'entrée restait intacte.
+
+Pour chaque configuration, nous avons chronométré cinq exécutions avec
+\texttt{time.perf\_counter()}. Nous avons effectué séparément cinq autres
+exécutions avec \texttt{tracemalloc} pour mesurer le pic des allocations
+suivies. Nous avons inclus la création de la sortie et les copies internes,
+et exclu la génération, le chargement, la validation et le tracé des courbes.
+Le pic inclut les allocations de sortie suivies. Il ne représente pas
+nécessairement toute la mémoire du processus, notamment les allocations
+natives.
+
+Sur les 180 configurations, 14 ont échoué par dépassement de la profondeur
+de récursion. Elles concernent toutes le DFS récursif. Pour chaque
+indicateur, nous comptons donc 900 essais, dont 830 réussites et 70 échecs.
+Nous laissons les mesures manquantes sans valeur et ne calculons aucun
+gain en cas d'échec.
+
+Nous exprimons le temps moyen \(T\) en millisecondes et le pic moyen \(M\)
+en kibioctets (\(1\kio=1\,024\) octets). Pour une même entrée et une même
+connexité, nous calculons le gain \(G\) et l'écart de mémoire \(\Delta M\)
+à partir des moyennes non arrondies de la même étude.
+\[
+ G=\frac{T_{\base}}{T_{\opt}},\qquad \Delta M=M_{\opt}-M_{\base}.
+\]
+Un gain supérieur à 1 indique une accélération. Un écart positif indique
+une augmentation du pic mémoire.
+
+\section{Résultats expérimentaux et analyse comparative}
+
+\subsection{Influence de la résolution}
+
+Pour une densité cible de \(0{,}2\), nous mesurons \(0{,}2178\), \(0{,}2061\)
+et \(0{,}2014\) sur les trois images. Les figures~\ref{fig:temps} et~\ref{fig:pic}
+donnent en abscisse le nombre de pixels \(N=HW\). Nous avons multiplié les
+temps en secondes par \(1\,000\) pour les exprimer en millisecondes.
+
+\begin{figure}[H]
+\centering
+\courbes{Versions de base}{ylabel={Temps (ms)},ymax=30,ytick distance=5,legende=legtemps}{\tempsBase}\hfill
+\courbes{Versions optimisées}{ylabel={Temps (ms)},ymax=18,ytick distance=3}{\tempsOpt}\\
+\pgfplotslegendfromname{legtemps}
+\caption{Temps moyen en 4-connexité (traits continus) et en 8-connexité (tirets).}
+\label{fig:temps}
+\end{figure}
+
+En 4-connexité, quand \(N\) passe de \(4\,096\) à \(16\,384\), le temps du
+DFS itératif optimisé passe de \(1{,}162\) à \(2{,}761\ms\), soit un facteur
+\(2{,}37\). Nous mesurons des facteurs de \(3{,}11\) pour le DFS récursif
+optimisé et de \(5{,}63\) pour Union-Find optimisé. Les cinq temps du DFS
+itératif de base en 8-connexité à \(16\,384\) pixels s'étendent de
+\(13{,}112\) à \(36{,}848\ms\). Cette dispersion limite l'interprétation
+des pentes entre deux tailles.
+
+\begin{figure}[H]
+\centering
+\courbes{Versions de base}{ylabel={Pic (Kio)},ymax=350,ytick distance=50,legende=legpic}{\picBase}\hfill
+\courbes{Versions optimisées}{ylabel={Pic (Kio)},ymax=650,ytick distance=100}{\picOpt}\\
+\pgfplotslegendfromname{legpic}
+\caption{Pic moyen selon la résolution. Les deux courbes de chaque DFS se superposent presque.}
+\label{fig:pic}
+\end{figure}
+
+Pour le même quadruplement de \(N\), les pics des versions optimisées
+augmentent d'un facteur \(3{,}86\), \(3{,}84\) et \(3{,}73\) respectivement.
+À \(16\,384\) pixels, \(L\) occupe \(64\kio\). Le pic du DFS itératif en
+4-connexité atteint \(64{,}41\kio\) en version de base et \(169{,}47\kio\)
+en version optimisée.
+
+\subsection{Influence de la densité}
+
+Pour la même image aléatoire de \(128\times128\) pixels de densité cible
+\(0{,}2\), nous obtenons \(2{,}761\ms\) dans l'étude de résolution et
+\(3{,}266\ms\) dans l'étude de densité pour le DFS itératif optimisé en
+4-connexité, car nous avons chronométré deux séries distinctes de cinq
+exécutions. Nous conservons ces moyennes séparées et utilisons uniquement
+l'étude de densité pour comparer les deux images du tableau~\ref{tab:gains}.
+
+Quand la densité réelle passe de \(0{,}2014\) à \(0{,}7020\), le nombre
+de pixels du premier plan passe de \(3\,299\) à \(11\,502\). Les objets
+se rejoignent. Nous comptons \(2\,006\) puis 118 composantes en
+4-connexité, et \(1\,222\) puis 3 en 8-connexité. Les deux versions
+récursives échouent sur l'image dense dans les deux voisinages.
+
+En 4-connexité, nous mesurons \(3{,}266\) puis \(8{,}022\ms\) pour le DFS
+itératif optimisé et \(3{,}832\) puis \(8{,}781\ms\) pour Union-Find optimisé.
+Les deux méthodes traitent plus de pixels du premier plan même si le nombre
+de composantes diminue.
+
+En 8-connexité, le pic d'Union-Find de base descend de \(205{,}15\) à
+\(66{,}35\kio\). Celui de la version optimisée monte de \(547{,}93\) à
+\(751{,}98\kio\). Le dictionnaire des composantes finales de la base
+contient moins d'entrées, tandis que la liste des indices du premier plan
+de la version optimisée s'allonge. Nous ne pouvons pas isoler le coût de
+chaque structure à partir du seul pic.
+
+\subsection{Influence du nombre de composantes connexes}
+
+Nous comparons deux images de \(64\times64\) pixels. Un carré de
+\(32\times32\) couvre \(1\,024\) pixels (\(\rho=0{,}25\)), tandis que huit
+carrés de \(10\times10\) en couvrent 800 (\(\rho=0{,}1953\)).
+En 4-connexité, le temps du DFS itératif optimisé passe de \(0{,}490\)
+à \(0{,}477\ms\) et celui d'Union-Find optimisé de \(0{,}632\) à
+\(0{,}385\ms\). Le pic du premier reste à \(43{,}91\kio\) et celui du
+second passe de \(142{,}86\) à \(133{,}66\kio\).
+
+Les deux versions du DFS récursif échouent sur le carré unique et
+terminent sur les huit petits carrés. La plus grande composante passe de
+\(1\,024\) à 100 pixels. Comme sa taille et la densité varient aussi,
+nous ne pouvons pas attribuer ces écarts au seul nombre de composantes.
+
+\subsection{Influence de la structure des images}
+
+Nous comparons huit motifs à résolution fixe (tableau~\ref{tab:motifs}).
+Dans les trois premières images, le nombre de pixels du premier plan
+varie de 800 à 844, mais leur répartition change.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr*{6}{r}@{}}
+\toprule
+& & & & \multicolumn{2}{c}{DFS itératif} & \multicolumn{2}{c}{DFS récursif} & \multicolumn{2}{c}{Union-Find}\\
+\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(l){9-10}
+Motif & \(F\) & \(C_4\) & \(C_8\) & 4 & 8 & 4 & 8 & 4 & 8\\
+\midrule
+Aléatoire & 844 & 489 & 280 & 0,649 & 0,801 & 3,886 & 3,232 & 0,636 & 1,541\\
+Pixels isolés & 819 & 819 & 819 & 0,659 & 2,749 & 2,914 & 3,572 & 1,102 & 1,056\\
+Grandes régions & 800 & 8 & 8 & 0,405 & 0,751 & 3,229 & 4,533 & 0,867 & 0,401\\
+Damier & 2\,048 & 2\,048 & 1 & 4,228 & 2,148 & 5,803 & --- & 1,375 & 2,357\\
+Formes géométriques & 740 & 8 & 8 & 1,183 & 0,646 & 5,203 & 3,299 & 0,372 & 0,750\\
+Chemins horizontaux & 512 & 8 & 8 & 0,463 & 0,539 & 3,475 & 3,122 & 0,322 & 0,879\\
+Image vide & 0 & 0 & 0 & 0,025 & 0,028 & 0,655 & 0,645 & 0,234 & 0,240\\
+Image pleine & 4\,096 & 1 & 1 & 2,967 & 7,460 & --- & --- & 1,063 & 1,848\\
+\bottomrule
+\end{tabular*}
+\caption{Temps moyens en ms des versions optimisées sur les images de
+\(64\times64\) pixels. Les colonnes 4 et 8 indiquent la connexité.
+Un tiret signale un dépassement de la profondeur de récursion.}
+\label{tab:motifs}
+\end{table}
+
+En 4-connexité, nous relevons pour Union-Find optimisé un pic de
+\(183{,}68\kio\) sur les pixels isolés, \(161{,}75\kio\) sur l'image
+aléatoire et \(133{,}66\kio\) sur les grandes régions. Chaque pixel isolé
+crée une étiquette provisoire. Un carré n'en utilise qu'une dès la première
+passe.
+
+Les formes géométriques et les chemins comptent chacun huit composantes.
+Les chemins couvrent 512 pixels, contre 740 pour les formes. Les huit
+segments de longueur 64 restent assez courts pour les deux DFS récursifs.
+
+Sur l'image vide, le DFS itératif optimisé balaie le tableau avec un seul
+appel à \texttt{find}. Sur l'image pleine, il explore chaque pixel.
+En 4-connexité, son pic passe de \(43{,}91\) à \(94{,}83\kio\).
+Union-Find propage une seule étiquette provisoire sur toute l'image pleine.
+Les deux versions récursives y échouent pour les deux connexités.
+
+\subsection{Influence de la connexité}
+
+Dans l'étude de résolution, à \(128\times128\) pixels, nous mesurons
+\(11{,}827\ms\) en 4-connexité et \(16{,}596\ms\) en 8-connexité pour
+le DFS récursif optimisé. Son pic varie peu, de \(147{,}74\) à
+\(147{,}81\kio\). Les diagonales ajoutent quatre appels par pixel du
+premier plan, même si le nombre de départs diminue.
+
+Sur le damier, le DFS itératif optimisé ne lance plus qu'une exploration
+au lieu de \(2\,048\). Son temps descend de \(4{,}228\) à \(2{,}148\ms\),
+avec le même pic de \(43{,}91\kio\). La composante unique en 8-connexité
+provoque un dépassement de la profondeur de récursion dans les deux
+versions récursives.
+
+Pour Union-Find optimisé, nous observons l'effet inverse sur le temps.
+Sur le damier, la version optimisée traite les équivalences diagonales.
+Le temps moyen passe de \(1{,}375\) à \(2{,}357\ms\). Le pic diminue de \(318{,}65\)
+à \(179{,}57\kio\). Les diagonales permettent de réutiliser des
+étiquettes dès la première passe.
+
+Sur l'image dense, en revanche, Union-Find optimisé traite souvent le
+pixel dès la lecture du voisin nord en 8-connexité. Le temps moyen est
+alors proche de celui en 4-connexité (tableau~\ref{tab:gains}).
+
+\subsection{Impact des optimisations}
+
+Le tableau~\ref{tab:gains} compare chaque version optimisée à sa propre
+version de base. Le gain \(G\) mesure une accélération relative. Pour
+comparer les algorithmes entre eux, nous utilisons les temps en ms.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule
+Méthode & \(k\) & \(T_{\base}\) & \(T_{\opt}\) & \(G\) & \(M_{\base}\) & \(M_{\opt}\) & \(\Delta M\)\\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Densité cible \(0{,}2\), densité observée \(0{,}2014\)}}\\
+DFS itératif & 4 & 11,088 & 3,266 & 3,39 & 64,41 & 169,47 & \(+105{,}07\)\\
+DFS itératif & 8 & 24,427 & 4,917 & 4,97 & 64,41 & 169,47 & \(+105{,}07\)\\
+DFS récursif & 4 & 16,392 & 9,512 & 1,72 & 65,06 & 147,63 & \(+82{,}57\)\\
+DFS récursif & 8 & 29,522 & 14,757 & 2,00 & 65,38 & 147,76 & \(+82{,}39\)\\
+Union-Find & 4 & 16,875 & 3,832 & 4,40 & 317,83 & 604,00 & \(+286{,}17\)\\
+Union-Find & 8 & 19,975 & 2,697 & 7,41 & 205,15 & 547,93 & \(+342{,}78\)\\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Densité cible \(0{,}7\), densité observée \(0{,}7020\)}}\\
+DFS itératif & 4 & 35,472 & 8,022 & 4,42 & 94,01 & 170,78 & \(+76{,}78\)\\
+DFS itératif & 8 & 59,321 & 18,649 & 3,18 & 252,58 & 227,84 & \(-24{,}74\)\\
+DFS récursif & 4 & --- & --- & --- & --- & --- & ---\\
+DFS récursif & 8 & --- & --- & --- & --- & --- & ---\\
+Union-Find & 4 & 303,402 & 8,781 & 34,55 & 108,33 & 792,12 & \(+683{,}80\)\\
+Union-Find & 8 & 167,040 & 8,207 & 20,35 & 66,35 & 751,98 & \(+685{,}62\)\\
+\bottomrule
+\end{tabular*}
+
+\smallskip
+{\small ---\quad Échec par dépassement de la profondeur de récursion\par}
+\caption{Étude de densité sur deux images aléatoires de \(128\times128\)
+pixels. Les temps moyens \(T\) sont en ms, les pics moyens \(M\) et les
+écarts \(\Delta M\) en Kio. Nous calculons les gains et les écarts avant arrondi.}
+\label{tab:gains}
+\end{table}
+
+Sur l'image dense en 4-connexité, Union-Find présente un gain de
+\(34{,}55\) contre \(4{,}42\) pour le DFS itératif. Pourtant, le DFS
+itératif optimisé termine en \(8{,}022\ms\), contre \(8{,}781\ms\)
+pour Union-Find optimisé. L'écart entre les deux versions de base
+explique la différence entre les gains.
+
+Dans les quatre études, nous observons un temps moyen plus court après
+optimisation dans les 30 comparaisons du DFS itératif et les 30
+d'Union-Find. Le gain maximal de \(50{,}20\) du DFS itératif concerne
+l'image vide en 8-connexité, où aucun pixel n'est empilé.
+
+Nous n'observons une baisse du pic mémoire que dans une seule de ces
+60 comparaisons. Sur l'image dense en 8-connexité, le pic du DFS itératif
+passe de \(252{,}58\) à \(227{,}84\kio\), soit \(24{,}74\kio\) de moins.
+Quand la pile contient de nombreux éléments, les indices entiers peuvent
+compenser le coût des tableaux supplémentaires.
+
+Pour le DFS récursif, nous obtenons 18 accélérations et cinq ralentissements
+sur 23 comparaisons complètes. Avec huit carrés en 8-connexité dans
+l'étude du nombre de composantes, le temps passe de \(5{,}662\) à
+\(7{,}167\ms\) (\(G=0{,}79\)) et le pic augmente de \(17{,}58\kio\).
+Dans l'étude des motifs, sur la même image, nous mesurons \(7{,}827\)
+puis \(4{,}533\ms\) (\(G=1{,}73\)). Le sens de l'écart change donc entre
+deux séries de cinq répétitions.
+
+\subsection{Étude complémentaire d'Union-Find}
+
+Nous avons également étudié séparément l’effet de la compression des chemins et de l’union par taille.
+Nous avons généré les images en mémoire avec la graine 42. Après un
+échauffement, nous avons effectué dix chronométrages par variante, ou trois
+si l'échauffement dépassait deux secondes. Nous avons mesuré le pic mémoire
+une seule fois à part. Les deux cas du tableau~\ref{tab:ablation} comportent
+dix chronométrages par variante. Nous réservons ces résultats à la
+comparaison des variantes d'Union-Find.
+
+\begin{table}[H]
+\centering
+\begin{tabular*}{.95\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+Variante d'Union-Find & Aléatoire (\(\rho=0{,}4971\)) & Image pleine\\
+\midrule
+Base & \(1\,527{,}52\pm265{,}71\) & \(387{,}10\pm53{,}09\)\\
+Compression complète & \(162{,}74\pm20{,}26\) & \(405{,}92\pm38{,}85\)\\
+Union par taille & \(170{,}64\pm43{,}30\) & \(388{,}24\pm54{,}40\)\\
+Compression et taille & \(165{,}05\pm15{,}63\) & \(403{,}30\pm59{,}44\)\\
+Version optimisée par indice & \(19{,}04\pm5{,}77\) & \(10{,}97\pm3{,}51\)\\
+\bottomrule
+\end{tabular*}
+\caption{Temps moyen et écart-type en ms sur deux images de \(256\times256\)
+pixels en 8-connexité.}
+\label{tab:ablation}
+\end{table}
+
+Sur l'image aléatoire, chacune des deux heuristiques divise le temps de
+base par environ neuf. Sur l'image pleine, une seule étiquette est créée.
+Aucune longue chaîne de parents ne se forme et nous ne mesurons aucun
+gain moyen avec ces seules heuristiques. La version optimisée par indice
+réduit aussi les tests de voisinage et vectorise la seconde passe.
+
+\section{Discussion et conclusion}
+
+Les temps des deux DFS augmentent avec le nombre de pixels et les parcours
+complets ont une complexité linéaire. Trois résolutions et une seule graine
+ne suffisent pas pour distinguer expérimentalement une croissance linéaire
+d'une croissance en \(N\log N\). Pour mieux isoler l'effet du nombre de
+composantes, nous pourrions varier les graines et conserver une aire totale
+de premier plan constante.
+
+Nous réservons le DFS récursif aux composantes dont la profondeur
+d'exploration reste limitée. Lorsque cette profondeur est inconnue,
+nous privilégions une pile explicite ou Union-Find. Sur une image peu
+dense, le DFS itératif de base limite la mémoire supplémentaire.
+
+Sur l'image dense de \(128\times128\) pixels en 8-connexité, nous mesurons
+\(8{,}207\ms\) et \(751{,}98\kio\) pour \mbox{Union-Find} optimisé, contre
+\(18{,}649\ms\) et \(227{,}84\kio\) pour le DFS itératif optimisé.
+Dans ce cas, nous choisissons Union-Find pour réduire le temps d'exécution
+et le DFS itératif pour limiter le pic mémoire.
+
+\end{document}
